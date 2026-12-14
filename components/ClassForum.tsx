@@ -8,6 +8,14 @@ import { api } from "@/convex/_generated/api";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { ClassLanding } from "@/components/ClassLanding";
 import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  ALLOWED_MEDIA_MIME_TYPES,
+  classifyAllowedUploadMime,
+  isAllowedImageMime,
+  safeMediaUrl,
+  safeYouTubeUrl,
+} from "@/lib/security";
+import {
   BookOpen,
   LayoutGrid,
   Images,
@@ -128,6 +136,12 @@ export default function ClassForum() {
   const cohort = settings?.cohort ?? "2025–2028";
   const introText = settings?.introText ?? DEFAULT_INTRO;
   const featuredMedia = settings?.featuredMedia ?? [];
+  const safeFeaturedMedia = featuredMedia.flatMap(item => {
+    const safeUrl = safeMediaUrl(item.url);
+    return safeUrl ? [{ ...item, url: safeUrl }] : [];
+  });
+  const coverPhotoUrl = safeFeaturedMedia[0]?.url ?? null;
+  const safeUserImage = safeMediaUrl(me?.image) ?? undefined;
 
   const member = me?.role === "member" || me?.role === "admin";
   const title =
@@ -206,9 +220,9 @@ export default function ClassForum() {
         schoolName={school}
         cohort={cohort}
         introText={introText}
-        featuredMedia={featuredMedia}
+        featuredMedia={safeFeaturedMedia}
         userName={me?.name}
-        userImage={me?.image}
+        userImage={safeUserImage}
         onEnterForum={enterForum}
       />
     );
@@ -248,7 +262,7 @@ export default function ClassForum() {
           </button>
           <span className="school-year">Niên khóa {cohort}</span>
           <span className="top-divider" />
-          <GoogleAccount name={me?.name} image={me?.image} />
+          <GoogleAccount name={me?.name} image={safeUserImage} />
           <button
             type="button"
             className="icon-button menu-toggle"
@@ -343,7 +357,7 @@ export default function ClassForum() {
         <div className="content-columns">
           <div className="main-column">
             {tab === "all" && (
-              <section className={`class-cover ${featuredMedia.length > 0 ? "has-photo" : ""}`}>
+              <section className={`class-cover ${coverPhotoUrl ? "has-photo" : ""}`}>
                 <div className="cover-copy">
                   <h1>Chuyện lớp {className}, kể ở đây.</h1>
                   <p>{introText}</p>
@@ -358,10 +372,10 @@ export default function ClassForum() {
                     </button>
                   </div>
                 </div>
-                {featuredMedia.length > 0 && (
+                {coverPhotoUrl && (
                   <div className="cover-photo">
                     <img
-                      src={featuredMedia[0].url}
+                      src={coverPhotoUrl}
                       alt={`Ảnh đại diện lớp ${className}`}
                     />
                   </div>
@@ -626,6 +640,9 @@ export default function ClassForum() {
 }
 
 function PostCard({ post, open }: { post: Post; open: () => void }) {
+  const primaryMedia = post.media[0];
+  const primaryMediaUrl = safeMediaUrl(primaryMedia?.url);
+
   return (
     <article className="post-card">
       <header>
@@ -650,15 +667,15 @@ function PostCard({ post, open }: { post: Post; open: () => void }) {
       {post.rejectionReason && (
         <p className="rejection">Góp ý từ admin: {post.rejectionReason}</p>
       )}
-      {post.media.length > 0 && post.media[0].url && (
+      {primaryMedia && primaryMediaUrl && (
         <button
           type="button"
           className="post-media"
           onClick={open}
           aria-label={`Xem tệp trong bài ${post.title}`}
         >
-          {post.media[0].type === "image" ? (
-            <img src={post.media[0].url} alt={post.title} loading="lazy" />
+          {primaryMedia.type === "image" ? (
+            <img src={primaryMediaUrl} alt={post.title} loading="lazy" />
           ) : (
             <div className="video-cover">
               <Images size={26} />
@@ -690,6 +707,7 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
   const create = useMutation(api.forum.createPost);
   const generate = useMutation(api.forum.generateUploadUrl);
   const register = useMutation(api.forum.registerUpload);
+  const discardInvalidUpload = useMutation(api.forum.discardInvalidUpload);
   const [kind, setKind] = useState<Kind>("post");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -700,38 +718,77 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  function handleFileChange(fileList: FileList | null) {
+    const selectedFiles = Array.from(fileList ?? []).slice(0, 10);
+    const invalid = selectedFiles.find(file => !classifyAllowedUploadMime(file.type));
+    if (invalid) {
+      const mime = invalid.type.trim().toLowerCase();
+      setError(
+        mime === "image/svg+xml"
+          ? "Không hỗ trợ tệp SVG. Chỉ chọn ảnh JPEG, PNG, WebP, AVIF, GIF hoặc video MP4, WebM, MOV."
+          : "Định dạng tệp không được hỗ trợ. Chỉ chọn ảnh JPEG, PNG, WebP, AVIF, GIF hoặc video MP4, WebM, MOV."
+      );
+      setFiles([]);
+      return;
+    }
+    setError("");
+    setFiles(selectedFiles);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
+      const trimmedYoutube = youtube.trim();
+      const normalizedYoutube = trimmedYoutube ? safeYouTubeUrl(trimmedYoutube) : undefined;
+      if (trimmedYoutube && !normalizedYoutube) {
+        throw Error("Chỉ hỗ trợ đường dẫn HTTPS hợp lệ của YouTube.");
+      }
+
       const mediaIds: Id<"media">[] = [];
       for (const file of files) {
-        const type = file.type.startsWith("image/")
-          ? "image"
-          : file.type.startsWith("video/")
-            ? "video"
-            : null;
-        if (!type) throw Error("Chỉ chọn ảnh hoặc video nhé.");
+        const mime = file.type.trim().toLowerCase();
+        if (mime === "image/svg+xml") {
+          throw Error(
+            "Không hỗ trợ tệp SVG. Chỉ chọn ảnh JPEG, PNG, WebP, AVIF, GIF hoặc video MP4, WebM, MOV."
+          );
+        }
+        const type = classifyAllowedUploadMime(mime);
+        if (!type) {
+          throw Error(
+            "Định dạng tệp không được hỗ trợ. Chỉ chọn ảnh JPEG, PNG, WebP, AVIF, GIF hoặc video MP4, WebM, MOV."
+          );
+        }
+        if (file.size <= 0) {
+          throw Error("Tệp tải lên đang rỗng.");
+        }
         if (file.size > (type === "image" ? 10 : 50) * 1024 * 1024) {
           throw Error(type === "image" ? "Ảnh tối đa 10 MB." : "Video tối đa 50 MB.");
         }
-        const url = await generate({});
+        const url = safeMediaUrl(await generate({}));
+        if (!url) throw Error("Đường dẫn tải tệp không hợp lệ.");
         const response = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": file.type },
+          headers: { "Content-Type": mime },
           body: file,
         });
         if (!response.ok) throw Error("Tải tệp chưa thành công. Bạn thử lại nhé.");
-        const { storageId } = await response.json();
-        mediaIds.push(await register({ storageId, type }));
+        const { storageId } = (await response.json()) as { storageId?: Id<"_storage"> };
+        if (!storageId) throw Error("Tải tệp chưa thành công. Bạn thử lại nhé.");
+        try {
+          mediaIds.push(await register({ storageId, type }));
+        } catch (registerError) {
+          await discardInvalidUpload({ storageId }).catch(() => {});
+          throw registerError;
+        }
       }
       await create({
         title,
         body,
         kind,
         mediaIds,
-        youtubeUrl: youtube || undefined,
+        youtubeUrl: normalizedYoutube ?? undefined,
         eventAt: kind === "event" ? new Date(`${eventAt}+07:00`).getTime() : undefined,
         eventLocation: kind === "event" ? location : undefined,
       });
@@ -809,8 +866,17 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
           <input
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm,video/quicktime"
-            onChange={e => setFiles(Array.from(e.target.files ?? []).slice(0, 10))}
+            accept={ALLOWED_MEDIA_MIME_TYPES.join(",")}
+            onChange={e => {
+              handleFileChange(e.target.files);
+              if (
+                Array.from(e.target.files ?? []).some(
+                  file => !classifyAllowedUploadMime(file.type)
+                )
+              ) {
+                e.target.value = "";
+              }
+            }}
           />
         </label>
         {files.length > 0 && (
@@ -820,6 +886,7 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
           Link YouTube (không bắt buộc)
           <input
             type="url"
+            maxLength={500}
             value={youtube}
             onChange={e => setYoutube(e.target.value)}
             placeholder="https://www.youtube.com/watch?v=…"
@@ -948,29 +1015,34 @@ function PostDetail({
             </span>
           </p>
         )}
-        {post.media.map(
-          m =>
-            m.url && (
-              <div key={m._id} className="detail-media">
-                {m.type === "image" ? (
-                  <img src={m.url} alt={post.title} loading="lazy" />
-                ) : (
-                  <video src={m.url} controls preload="none" />
-                )}
-              </div>
-            )
-        )}
-        {post.youtubeUrl && (
-          <a
-            className="text-button"
-            href={post.youtubeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>Xem video trên YouTube</span>
-            <ArrowUpRight size={15} />
-          </a>
-        )}
+        {post.media.map(m => {
+          const mediaUrl = safeMediaUrl(m.url);
+          if (!mediaUrl) return null;
+          return (
+            <div key={m._id} className="detail-media">
+              {m.type === "image" ? (
+                <img src={mediaUrl} alt={post.title} loading="lazy" />
+              ) : (
+                <video src={mediaUrl} controls preload="none" />
+              )}
+            </div>
+          );
+        })}
+        {(() => {
+          const youtubeHref = safeYouTubeUrl(post.youtubeUrl);
+          if (!youtubeHref) return null;
+          return (
+            <a
+              className="text-button"
+              href={youtubeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Xem video trên YouTube</span>
+              <ArrowUpRight size={15} />
+            </a>
+          );
+        })()}
         <h3 className="comments-heading">Góc trò chuyện</h3>
         {post.status !== "approved" ? (
           <p className="muted">Bình luận sẽ mở sau khi bài được duyệt.</p>
@@ -1046,6 +1118,7 @@ function Admin({
   const update = useMutation(api.forum.updateSettings);
   const generate = useMutation(api.forum.generateUploadUrl);
   const register = useMutation(api.forum.registerUpload);
+  const discardInvalidUpload = useMutation(api.forum.discardInvalidUpload);
 
   const [name, setName] = useState(settings.className);
   const [school, setSchool] = useState(settings.schoolName);
@@ -1078,21 +1151,36 @@ function Admin({
     try {
       const addedIds: Id<"media">[] = [];
       for (const file of chosen) {
-        if (!file.type.startsWith("image/")) {
-          throw Error("Chỉ chọn tệp ảnh cho trang giới thiệu.");
+        const mime = file.type.trim().toLowerCase();
+        if (mime === "image/svg+xml") {
+          throw Error("Không hỗ trợ tệp SVG cho ảnh đại diện.");
+        }
+        if (!isAllowedImageMime(mime)) {
+          throw Error("Chỉ chọn ảnh JPEG, PNG, WebP, AVIF hoặc GIF cho trang giới thiệu.");
+        }
+        if (file.size <= 0) {
+          throw Error("Tệp ảnh tải lên đang rỗng.");
         }
         if (file.size > 10 * 1024 * 1024) {
           throw Error("Mỗi ảnh đại diện tối đa 10 MB.");
         }
-        const uploadUrl = await generate({});
+        const uploadUrl = safeMediaUrl(await generate({}));
+        if (!uploadUrl) throw Error("Đường dẫn tải ảnh không hợp lệ.");
         const response = await fetch(uploadUrl, {
           method: "POST",
-          headers: { "Content-Type": file.type },
+          headers: { "Content-Type": mime },
           body: file,
         });
         if (!response.ok) throw Error("Tải ảnh chưa thành công.");
-        const { storageId } = await response.json();
-        const mediaId = await register({ storageId, type: "image" });
+        const { storageId } = (await response.json()) as { storageId?: Id<"_storage"> };
+        if (!storageId) throw Error("Tải ảnh chưa thành công.");
+        let mediaId: Id<"media">;
+        try {
+          mediaId = await register({ storageId, type: "image" });
+        } catch (registerError) {
+          await discardInvalidUpload({ storageId }).catch(() => {});
+          throw registerError;
+        }
         addedIds.push(mediaId);
       }
       const nextIds = [...featured.map(f => f._id), ...addedIds];
@@ -1233,32 +1321,35 @@ function Admin({
           </p>
           {featured.length > 0 && (
             <div className="featured-thumb-grid">
-              {featured.map(item => (
-                <div key={item._id} className="featured-thumb">
-                  <img src={item.url} alt="" />
-                  <button
-                    type="button"
-                    className="featured-remove"
-                    aria-label="Xóa ảnh đại diện"
-                    disabled={busy}
-                    onClick={() => removeFeatured(item._id)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
+              {featured.map(item => {
+                const safeUrl = safeMediaUrl(item.url);
+                return (
+                  <div key={item._id} className="featured-thumb">
+                    {safeUrl && <img src={safeUrl} alt="" />}
+                    <button
+                      type="button"
+                      className="featured-remove"
+                      aria-label="Xóa ảnh đại diện"
+                      disabled={busy}
+                      onClick={() => removeFeatured(item._id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
           {featured.length < 8 && (
             <label className="upload-zone">
               <Upload size={19} />
               <span>Tải ảnh đại diện lớp</span>
-              <small>JPEG, PNG, WebP, AVIF ≤ 10 MB · Tối đa 8 ảnh</small>
+              <small>JPEG, PNG, WebP, AVIF, GIF ≤ 10 MB · Tối đa 8 ảnh</small>
               <input
                 type="file"
                 multiple
                 disabled={busy}
-                accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                accept={ALLOWED_IMAGE_MIME_TYPES.join(",")}
                 onChange={e => {
                   void uploadFeatured(e.target.files);
                   e.target.value = "";
@@ -1288,6 +1379,7 @@ function ReviewItem({
   reject: (r: string) => void;
 }) {
   const [reason, setReason] = useState("");
+  const youtubeHref = safeYouTubeUrl(post.youtubeUrl);
   return (
     <article className="review-post">
       <small>
@@ -1295,20 +1387,22 @@ function ReviewItem({
       </small>
       <h3>{post.title}</h3>
       <p className="preserve-lines">{post.body}</p>
-      {post.media.map(m =>
-        m.type === "image" ? (
+      {post.media.map(m => {
+        const mediaUrl = safeMediaUrl(m.url);
+        if (!mediaUrl) return null;
+        return m.type === "image" ? (
           <img
             className="review-media"
             key={m._id}
-            src={m.url ?? ""}
+            src={mediaUrl}
             alt={post.title}
           />
         ) : (
-          <video key={m._id} className="review-media" src={m.url ?? ""} controls preload="none" />
-        )
-      )}
-      {post.youtubeUrl && (
-        <a href={post.youtubeUrl} rel="noopener noreferrer" target="_blank">
+          <video key={m._id} className="review-media" src={mediaUrl} controls preload="none" />
+        );
+      })}
+      {youtubeHref && (
+        <a href={youtubeHref} rel="noopener noreferrer" target="_blank">
           Xem link YouTube
         </a>
       )}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, BookOpen, Pause, Play } from "lucide-react";
 import { GoogleAccount } from "@/components/GoogleAccount";
+import { safeMediaUrl } from "@/lib/security";
 
 export interface LandingPhoto {
   id: string;
@@ -54,14 +55,22 @@ export function ClassLanding({
   userImage,
   onEnterForum,
 }: ClassLandingProps) {
-  const hasRealFeatured = featuredMedia.length > 0;
-  const photos: LandingPhoto[] = hasRealFeatured
-    ? featuredMedia.map((item, idx) => ({
+  const safeFeaturedPhotos: LandingPhoto[] = featuredMedia.flatMap((item, idx) => {
+    const safeUrl = safeMediaUrl(item.url);
+    if (!safeUrl) return [];
+    return [
+      {
         id: item._id,
-        url: item.url,
+        url: safeUrl,
         alt: `Ảnh đại diện lớp ${className} — khung hình ${idx + 1}`,
-      }))
-    : DEFAULT_LANDING_PHOTOS;
+      },
+    ];
+  });
+  const hasRealFeatured = safeFeaturedPhotos.length > 0;
+  const photos: LandingPhoto[] = hasRealFeatured
+    ? safeFeaturedPhotos
+    : DEFAULT_LANDING_PHOTOS.filter(photo => safeMediaUrl(photo.url) !== null);
+  const safeUserImage = safeMediaUrl(userImage) ?? undefined;
 
   // Duplicate list for seamless infinite horizontal loop in the hero right-side reel
   const reelPhotos = photos.length > 1 ? [...photos, ...photos] : photos;
@@ -182,7 +191,7 @@ export function ClassLanding({
               Bảng tin lớp
             </button>
             <div className="landing-account-wrap">
-              <GoogleAccount name={userName} image={userImage} />
+              <GoogleAccount name={userName} image={safeUserImage} />
             </div>
           </div>
         </div>

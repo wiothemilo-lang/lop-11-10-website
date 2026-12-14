@@ -118,9 +118,19 @@ function Dialog({
   );
 }
 
-export default function ClassForum() {
-  const settings = useQuery(api.forum.getSettings, {});
-  const stats = useQuery(api.forum.getClassStats, {});
+type ClassStats = FunctionReturnType<typeof api.forum.getClassStats>;
+
+export default function ClassForum({
+  initialSettings,
+  initialStats,
+}: {
+  initialSettings?: ClassSettings;
+  initialStats?: ClassStats;
+} = {}) {
+  const liveSettings = useQuery(api.forum.getSettings, {});
+  const liveStats = useQuery(api.forum.getClassStats, {});
+  const settings = liveSettings ?? initialSettings;
+  const stats = liveStats ?? initialStats;
   const me = useQuery(api.forum.me, {});
   const [view, setView] = useState<ViewMode>("landing");
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -264,6 +274,7 @@ export default function ClassForum() {
         cohort={cohort}
         introText={introText}
         featuredMedia={featuredMedia}
+        settingsLoaded={settings !== undefined}
         stats={stats}
         userName={me?.name}
         userImage={me?.image}
@@ -1411,12 +1422,12 @@ function Admin({
     }
   }
 
-  async function uploadFeatured(fileList: FileList | null) {
+  async function uploadFeatured(fileList: FileList | null, replaceAll: boolean) {
     if (!fileList || fileList.length === 0) return;
-    const remaining = Math.max(0, 8 - featured.length);
-    const chosen = Array.from(fileList).slice(0, remaining);
+    const limit = replaceAll ? 8 : Math.max(0, 8 - featured.length);
+    const chosen = Array.from(fileList).slice(0, limit);
     if (chosen.length === 0) {
-      notify("Trang giới thiệu hiển thị tối đa 8 ảnh đại diện.");
+      notify("Trang giới thiệu đã đủ 8 ảnh. Hãy dùng nút 'Thay thế toàn bộ ảnh' hoặc xóa bớt ảnh cũ.");
       return;
     }
     setBusy(true);
@@ -1452,7 +1463,7 @@ function Admin({
         }
         addedIds.push(mediaId);
       }
-      const nextIds = [...featured.map(f => f._id), ...addedIds];
+      const nextIds = replaceAll ? addedIds : [...featured.map(f => f._id), ...addedIds];
       await update({
         className: name,
         schoolName: school,
@@ -1460,12 +1471,29 @@ function Admin({
         introText,
         featuredMediaIds: nextIds,
       });
-      notify("Đã thêm ảnh đại diện cho trang giới thiệu.");
+      notify(
+        replaceAll
+          ? `Đã thay thế toàn bộ bằng ${addedIds.length} ảnh đại diện mới.`
+          : "Đã thêm ảnh đại diện cho trang giới thiệu.",
+      );
     } catch (e) {
       notify(formatError(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function clearAllFeatured() {
+    if (featured.length === 0) return;
+    await run(async () => {
+      await update({
+        className: name,
+        schoolName: school,
+        cohort,
+        introText,
+        featuredMediaIds: [],
+      });
+    });
   }
 
   async function removeFeatured(id: Id<"media">) {
@@ -1587,9 +1615,22 @@ function Admin({
         </label>
 
         <div className="featured-manager">
-          <strong>Ảnh đại diện lớp trên trang giới thiệu ({featured.length}/8)</strong>
+          <div className="featured-header-row">
+            <strong>Ảnh đại diện lớp trên trang giới thiệu ({featured.length}/8)</strong>
+            {featured.length > 0 && (
+              <button
+                type="button"
+                className="text-button is-danger"
+                disabled={busy}
+                onClick={clearAllFeatured}
+              >
+                <Trash2 size={14} />
+                <span>Xóa tất cả</span>
+              </button>
+            )}
+          </div>
           <p className="muted">
-            Khi chưa chọn ảnh riêng, trang giới thiệu sẽ hiển thị bộ ảnh minh họa mặc định.
+            Ảnh tải lên sẽ thay thế hoàn toàn ảnh mặc định ngay từ lần tải trang đầu tiên.
           </p>
           {featured.length > 0 && (
             <div className="featured-thumb-grid">
@@ -1613,23 +1654,40 @@ function Admin({
               })}
             </div>
           )}
-          {featured.length < 8 && (
+          <div className="featured-upload-grid">
             <label className="upload-zone">
               <Upload size={19} />
-              <span>Tải ảnh đại diện lớp</span>
-              <small>JPEG, PNG, WebP, AVIF ≤ 10 MB · Tối đa 8 ảnh</small>
+              <span>Thay thế toàn bộ ảnh đại diện</span>
+              <small>Chọn tối đa 8 ảnh mới — tự động xóa bộ ảnh cũ</small>
               <input
                 type="file"
                 multiple
                 disabled={busy}
                 accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
                 onChange={e => {
-                  void uploadFeatured(e.target.files);
+                  void uploadFeatured(e.target.files, true);
                   e.target.value = "";
                 }}
               />
             </label>
-          )}
+            {featured.length > 0 && featured.length < 8 && (
+              <label className="upload-zone">
+                <Upload size={19} />
+                <span>Thêm ảnh vào bộ hiện tại ({8 - featured.length} chỗ trống)</span>
+                <small>JPEG, PNG, WebP, AVIF ≤ 10 MB</small>
+                <input
+                  type="file"
+                  multiple
+                  disabled={busy}
+                  accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                  onChange={e => {
+                    void uploadFeatured(e.target.files, false);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
         </div>
 
         <button className="button button-primary" disabled={busy}>

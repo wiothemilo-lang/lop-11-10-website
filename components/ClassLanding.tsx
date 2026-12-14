@@ -61,6 +61,7 @@ interface ClassLandingProps {
   cohort: string;
   introText: string;
   featuredMedia: Array<{ _id: string; url: string }>;
+  settingsLoaded?: boolean;
   stats?: ClassStatsSummary;
   userName?: string;
   userImage?: string;
@@ -74,6 +75,7 @@ export function ClassLanding({
   cohort,
   introText,
   featuredMedia,
+  settingsLoaded = true,
   stats,
   userName,
   userImage,
@@ -92,7 +94,12 @@ export function ClassLanding({
     ];
   });
   const hasRealFeatured = safeFeatured.length > 0;
-  const photos: LandingPhoto[] = hasRealFeatured ? safeFeatured : DEFAULT_LANDING_PHOTOS;
+  // Never flash default placeholder photos while real class settings are still loading.
+  const photos: LandingPhoto[] = hasRealFeatured
+    ? safeFeatured
+    : settingsLoaded
+      ? DEFAULT_LANDING_PHOTOS
+      : [];
 
   // Duplicate list for seamless infinite horizontal loop in the hero right-side reel
   const reelPhotos = photos.length > 1 ? [...photos, ...photos] : photos;
@@ -276,28 +283,35 @@ export function ClassLanding({
 
               <div className="landing-hero-preview">
                 <div className="landing-hero-reel">
-                  <div
-                    className={`landing-hero-reel-track ${isReelStopped ? "is-paused" : ""}`}
-                    style={{ ["--reel-duration" as string]: `${reelDurationSec}s` }}
-                  >
-                    {reelPhotos.map((photo, idx) => (
-                      <button
-                        type="button"
-                        key={`${photo.id}-${idx}`}
-                        className="landing-hero-reel-item"
-                        aria-hidden={idx >= photos.length}
-                        tabIndex={idx >= photos.length ? -1 : 0}
-                        aria-label={`Phóng to ${photo.alt}`}
-                        onClick={() => setLightboxIndex(idx % photos.length)}
-                      >
-                        <img
-                          src={photo.url}
-                          alt={idx >= photos.length ? "" : photo.alt}
-                          loading={idx < 2 ? "eager" : "lazy"}
-                        />
-                      </button>
-                    ))}
-                  </div>
+                  {photos.length === 0 ? (
+                    <div className="landing-reel-skeleton" aria-hidden="true">
+                      <div className="landing-hero-reel-item is-skeleton" />
+                      <div className="landing-hero-reel-item is-skeleton" />
+                    </div>
+                  ) : (
+                    <div
+                      className={`landing-hero-reel-track ${isReelStopped ? "is-paused" : ""}`}
+                      style={{ ["--reel-duration" as string]: `${reelDurationSec}s` }}
+                    >
+                      {reelPhotos.map((photo, idx) => (
+                        <button
+                          type="button"
+                          key={`${photo.id}-${idx}`}
+                          className="landing-hero-reel-item"
+                          aria-hidden={idx >= photos.length}
+                          tabIndex={idx >= photos.length ? -1 : 0}
+                          aria-label={`Phóng to ${photo.alt}`}
+                          onClick={() => setLightboxIndex(idx % photos.length)}
+                        >
+                          <img
+                            src={photo.url}
+                            alt={idx >= photos.length ? "" : photo.alt}
+                            loading={idx < 2 ? "eager" : "lazy"}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {photos.length > 1 && (

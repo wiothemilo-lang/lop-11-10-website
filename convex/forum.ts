@@ -665,7 +665,31 @@ export const updateSettings = mutation({
       }
       patch.featuredMediaIds = args.featuredMediaIds;
     }
+    const previousFeatured = settings.featuredMediaIds ?? [];
     await ctx.db.patch("settings", settings._id, patch);
+
+    // Immediately clean up replaced/removed featured images that are not attached to any post.
+    if (args.featuredMediaIds !== undefined && previousFeatured.length > 0) {
+      const nextSet = new Set(args.featuredMediaIds);
+      let freedBytes = 0;
+      for (const oldId of previousFeatured) {
+        if (nextSet.has(oldId)) continue;
+        const oldItem = await ctx.db.get("media", oldId);
+        if (oldItem && !oldItem.postId) {
+          await ctx.storage.delete(oldItem.storageId);
+          freedBytes += oldItem.size;
+          await ctx.db.delete("media", oldItem._id);
+        }
+      }
+      if (freedBytes > 0) {
+        const latest = await settingsDoc(ctx);
+        if (latest) {
+          await ctx.db.patch("settings", latest._id, {
+            mediaBytes: Math.max(0, latest.mediaBytes - freedBytes),
+          });
+        }
+      }
+    }
     return null;
   },
 });

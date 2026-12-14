@@ -8,6 +8,7 @@ import {
   useSignUpWithUsernamePassword,
 } from "@convex-dev/auth/methods/username-password/react";
 import { api } from "@/convex/_generated/api";
+import { validateLoginUsername } from "@/lib/security";
 import { KeyRound, LoaderCircle, LogIn, UserPlus, X } from "lucide-react";
 
 type AuthTab = "signin" | "signup";
@@ -77,11 +78,12 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
     e.preventDefault();
     if (busy) return;
     setError(null);
-    const trimmedUser = username.trim();
-    if (!trimmedUser) {
-      setError("Hãy nhập tên đăng nhập.");
+    const check = validateLoginUsername(username.trim());
+    if (!check.ok) {
+      setError(check.error);
       return;
     }
+    const trimmedUser = check.username;
 
     if (tab === "signin") {
       const result = await signInPassword({ username: trimmedUser, password });

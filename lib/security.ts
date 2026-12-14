@@ -260,3 +260,59 @@ export function getSecurityHeaders(options?: SecurityHeaderOptions): SecurityHea
 
   return headers;
 }
+
+
+const LOGIN_USERNAME_RE = /^[a-zA-Z0-9._-]{3,40}$/;
+const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Strictly validates a login/signup username against a safe ASCII allowlist.
+ * Blocks SQL/NoSQL injection metacharacters (`'`, `"`, `;`, `--`, `$`, `{`, `}`),
+ * HTML/XSS chars (`<`, `>`), whitespace, and control characters.
+ */
+export function validateLoginUsername(
+  raw: unknown,
+): { ok: true; username: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Tên đăng nhập không hợp lệ." };
+  }
+  if (raw !== raw.trim()) {
+    return { ok: false, error: "Tên đăng nhập không được có khoảng trắng ở đầu hoặc cuối." };
+  }
+  if (raw.length < 3) {
+    return { ok: false, error: "Tên đăng nhập cần tối thiểu 3 ký tự." };
+  }
+  if (raw.length > 40) {
+    return { ok: false, error: "Tên đăng nhập tối đa 40 ký tự." };
+  }
+  if (!LOGIN_USERNAME_RE.test(raw)) {
+    return {
+      ok: false,
+      error: "Tên đăng nhập chỉ được dùng chữ cái không dấu (a–z), số (0–9), dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).",
+    };
+  }
+  if (raw.includes("..")) {
+    return { ok: false, error: "Tên đăng nhập không được chứa hai dấu chấm liên tiếp." };
+  }
+  return { ok: true, username: raw };
+}
+
+/**
+ * Recursively checks a parsed JSON payload for prototype-pollution keys
+ * or MongoDB-style operator keys (keys starting with `$`).
+ */
+export function hasDangerousJsonKeys(value: unknown, depth = 0): boolean {
+  if (depth > 8 || value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) {
+    return value.some(item => hasDangerousJsonKeys(item, depth + 1));
+  }
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (DANGEROUS_OBJECT_KEYS.has(key) || key.startsWith("$")) {
+      return true;
+    }
+    if (hasDangerousJsonKeys(nested, depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}

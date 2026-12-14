@@ -608,3 +608,85 @@ describe("SSR auth CSRF, origin, cookie, and /auth/* route security", () => {
     }
   });
 });
+
+describe("Login username & auth JSON payload SQLi/NoSQLi hardening", () => {
+  it("blocks SQL injection, NoSQL operators, and unsafe chars in login usernames", async () => {
+    const { validateLoginUsername, hasDangerousJsonKeys } = await import("./security");
+    const { withAuthSecurity } = await import("./serverAuth");
+
+    for (const bad of [
+      "' OR '1'='1",
+      "admin'--",
+      '"; DROP TABLE users;--',
+      "admin; SELECT * FROM users",
+      "user$ne",
+      "user{1}",
+      "<script>alert(1)</script>",
+      "ab",
+      "a".repeat(41),
+      "bad..name",
+      " leading",
+      "trailing ",
+      "admin\u0000",
+    ]) {
+      expect(validateLoginUsername(bad).ok, bad).toBe(false);
+    }
+
+    expect(validateLoginUsername("minh_anh.11-10")).toEqual({
+      ok: true,
+      username: "minh_anh.11-10",
+    });
+
+    expect(hasDangerousJsonKeys({ args: { $ne: null } })).toBe(true);
+    expect(hasDangerousJsonKeys(JSON.parse('{"args":{"__proto__":{"admin":true}}}'))).toBe(true);
+    expect(hasDangerousJsonKeys({ args: { username: "minh_anh", password: "Password123!" } })).toBe(false);
+
+    // withAuthSecurity rejects SQLi usernames & NoSQL/proto keys on POST /auth/signin with 400
+    const handler = withAuthSecurity(async () => Response.json({ ok: true }), {
+      isProduction: true,
+      allowedOrigins: ["https://11-10-hnh-page.vercel.app"],
+    });
+
+    const sqliReq = new Request("https://11-10-hnh-page.vercel.app/auth/signin", {
+      method: "POST",
+      headers: {
+        host: "11-10-hnh-page.vercel.app",
+        origin: "https://11-10-hnh-page.vercel.app",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        args: { username: "' OR '1'='1", password: "Password123!" },
+      }),
+    });
+    expect((await handler(sqliReq)).status).toBe(400);
+
+    const nosqlReq = new Request("https://11-10-hnh-page.vercel.app/auth/signin", {
+      method: "POST",
+      headers: {
+        host: "11-10-hnh-page.vercel.app",
+        origin: "https://11-10-hnh-page.vercel.app",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        args: { username: { $ne: "" }, password: "Password123!" },
+      }),
+    });
+    expect((await handler(nosqlReq)).status).toBe(400);
+
+    const validReq = new Request("https://11-10-hnh-page.vercel.app/auth/signin", {
+      method: "POST",
+      headers: {
+        host: "11-10-hnh-page.vercel.app",
+        origin: "https://11-10-hnh-page.vercel.app",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        args: { username: "minh_anh_1110", password: "Password123!" },
+      }),
+    });
+    expect((await handler(validReq)).status).toBe(200);
+  });
+});

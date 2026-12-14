@@ -1,6 +1,9 @@
 import { setupConvexAuthServer } from "@convex-dev/auth/ssr";
 import type { AuthCookieOptions, RequestHandler } from "@convex-dev/auth/ssr";
 import { api } from "../convex/_generated/api";
+import { hasDangerousJsonKeys, validateLoginUsername } from "./security";
+
+const MAX_AUTH_BODY_BYTES = 16 * 1024;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
@@ -248,6 +251,33 @@ export function withAuthSecurity(
       const mediaType = contentType.split(";")[0]?.trim().toLowerCase();
       if (mediaType !== "application/json") {
         return applyNoStoreHeaders(Response.json({ tokens: null }, { status: 415 }));
+      }
+      const rawBody = await request.clone().text();
+      if (rawBody.length > MAX_AUTH_BODY_BYTES) {
+        return applyNoStoreHeaders(Response.json({ tokens: null }, { status: 413 }));
+      }
+      if (rawBody.trim().length > 0) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          return applyNoStoreHeaders(Response.json({ tokens: null }, { status: 400 }));
+        }
+        if (hasDangerousJsonKeys(parsed)) {
+          return applyNoStoreHeaders(Response.json({ tokens: null }, { status: 400 }));
+        }
+        const maybeArgs =
+          parsed && typeof parsed === "object" && "args" in parsed
+            ? (parsed as { args?: unknown }).args
+            : null;
+        if (maybeArgs && typeof maybeArgs === "object" && "username" in maybeArgs) {
+          const check = validateLoginUsername((maybeArgs as { username?: unknown }).username);
+          if (!check.ok) {
+            return applyNoStoreHeaders(
+              Response.json({ tokens: null, error: check.error }, { status: 400 }),
+            );
+          }
+        }
       }
     }
 

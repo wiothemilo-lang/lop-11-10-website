@@ -3150,3 +3150,37 @@ body {
     columns: 2 140px;
   }
 }
+
+/* Darkroom loading skeleton (prevents flashing default placeholder photos) */
+.landing-reel-skeleton {
+  display: flex;
+  gap: 18px;
+}
+
+.landing-hero-reel-item.is-skeleton {
+  background: linear-gradient(90deg, #111318 0%, #1a1e26 50%, #111318 100%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.featured-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.featured-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}

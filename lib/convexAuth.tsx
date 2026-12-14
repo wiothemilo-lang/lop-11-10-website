@@ -1,5 +1,6 @@
 import { setupConvexAuthNextjs } from "@convex-dev/auth/ssr/nextjs";
-import { api } from "@/convex/_generated/api";
+import { api } from "../convex/_generated/api";
+
 export const {
   convexAuthNextjsProxy,
   nextjsProxyRedirect,
@@ -10,4 +11,8 @@ export const {
   convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL!,
   refreshSession: api.auth.refreshSession,
   isAuthenticated: api.auth.isAuthenticated,
+  cookieOptions: {
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+  },
 });

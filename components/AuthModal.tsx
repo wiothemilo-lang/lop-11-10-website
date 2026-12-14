@@ -8,8 +8,11 @@ import {
   useSignUpWithUsernamePassword,
 } from "@convex-dev/auth/methods/username-password/react";
 import { api } from "@/convex/_generated/api";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { validateLoginUsername } from "@/lib/security";
 import { KeyRound, LoaderCircle, LogIn, UserPlus, X } from "lucide-react";
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
 
 type AuthTab = "signin" | "signup";
 
@@ -63,6 +66,7 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [googlePending, setGooglePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,6 +86,22 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
     if (!check.ok) {
       setError(check.error);
       return;
+    }
+    if (TURNSTILE_SITE_KEY) {
+      if (!turnstileToken) {
+        setError("Vui lòng hoàn tất xác minh Cloudflare trước khi tiếp tục.");
+        return;
+      }
+      const verifyRes = await fetch("/api/turnstile/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: turnstileToken }),
+      });
+      if (!verifyRes.ok) {
+        const data = (await verifyRes.json().catch(() => ({}))) as { error?: string };
+        setError(data.error ?? "Xác minh Cloudflare thất bại. Hãy thử lại.");
+        return;
+      }
     }
     const trimmedUser = check.username;
 
@@ -226,6 +246,10 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
               onChange={e => setPassword(e.target.value)}
             />
           </label>
+
+          {TURNSTILE_SITE_KEY && (
+            <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
+          )}
 
           {error && (
             <p className="form-error" role="alert">

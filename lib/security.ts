@@ -193,8 +193,8 @@ export function isAllowedImageMime(mimeType?: string | null): boolean {
  */
 export function buildContentSecurityPolicy(isProd = process.env.NODE_ENV !== "development"): string {
   const scriptSrc = isProd
-    ? "script-src 'self' 'unsafe-inline'"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+    ? "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com";
 
   const devLocalHttp = isProd ? "" : " http://127.0.0.1:* http://localhost:*";
   const devLocalWs = isProd ? "" : " ws://127.0.0.1:* ws://localhost:*";
@@ -206,8 +206,8 @@ export function buildContentSecurityPolicy(isProd = process.env.NODE_ENV !== "de
     `img-src 'self' data: blob: https://*.convex.cloud https://*.convex.site https://lh3.googleusercontent.com${devLocalHttp}`,
     `media-src 'self' blob: https://*.convex.cloud https://*.convex.site${devLocalHttp}`,
     "font-src 'self' data:",
-    `connect-src 'self' https://*.convex.cloud wss://*.convex.cloud https://*.convex.site wss://*.convex.site https://accounts.google.com${devLocalHttp}${devLocalWs}`,
-    "frame-src 'none'",
+    `connect-src 'self' https://*.convex.cloud wss://*.convex.cloud https://*.convex.site wss://*.convex.site https://accounts.google.com https://challenges.cloudflare.com${devLocalHttp}${devLocalWs}`,
+    "frame-src https://challenges.cloudflare.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

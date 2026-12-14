@@ -2,8 +2,14 @@ import { setupConvexAuthServer } from "@convex-dev/auth/ssr";
 import type { AuthCookieOptions, RequestHandler } from "@convex-dev/auth/ssr";
 import { api } from "../convex/_generated/api";
 import { hasDangerousJsonKeys, validateLoginUsername } from "./security";
+import { checkRateLimit, getClientIp, type RateLimitConfig } from "./rateLimit";
 
 const MAX_AUTH_BODY_BYTES = 16 * 1024;
+
+export interface AuthSecurityOptions extends AuthOriginCheckOptions {
+  rateLimitNamespace?: string;
+  rateLimit?: RateLimitConfig;
+}
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
@@ -239,11 +245,34 @@ function applyNoStoreHeaders(response: Response): Response {
  */
 export function withAuthSecurity(
   handler: RequestHandler,
-  options?: AuthOriginCheckOptions,
+  options?: AuthSecurityOptions,
 ): RequestHandler {
   return async (request: Request): Promise<Response> => {
     if (!isSameOriginAuthRequest(request, options)) {
       return applyNoStoreHeaders(Response.json({ tokens: null }, { status: 403 }));
+    }
+
+    if (options?.rateLimit) {
+      const ip = getClientIp(request);
+      const rl = checkRateLimit(
+        options.rateLimitNamespace ?? "auth",
+        ip,
+        options.rateLimit,
+      );
+      if (!rl.allowed) {
+        const res = Response.json(
+          { tokens: null, error: "Quá nhiều yêu cầu. Vui lòng thử lại sau." },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(rl.retryAfterSeconds),
+              "X-RateLimit-Limit": String(rl.limit),
+              "X-RateLimit-Remaining": "0",
+            },
+          },
+        );
+        return applyNoStoreHeaders(res);
+      }
     }
 
     const contentType = request.headers.get("content-type");
@@ -327,13 +356,16 @@ function getConvexAuthServer(): ConvexAuthServer {
 }
 
 export const auth = {
-  convexProxyHandler: withAuthSecurity((request) =>
-    getConvexAuthServer().convexProxyHandler(request),
+  convexProxyHandler: withAuthSecurity(
+    (request) => getConvexAuthServer().convexProxyHandler(request),
+    { rateLimitNamespace: "auth-signin", rateLimit: { limit: 15, windowMs: 60_000 } },
   ),
-  signOutHandler: withAuthSecurity((request) =>
-    getConvexAuthServer().signOutHandler(request),
+  signOutHandler: withAuthSecurity(
+    (request) => getConvexAuthServer().signOutHandler(request),
+    { rateLimitNamespace: "auth-signout", rateLimit: { limit: 30, windowMs: 60_000 } },
   ),
-  refreshHandler: withAuthSecurity((request) =>
-    getConvexAuthServer().refreshHandler(request),
+  refreshHandler: withAuthSecurity(
+    (request) => getConvexAuthServer().refreshHandler(request),
+    { rateLimitNamespace: "auth-refresh", rateLimit: { limit: 30, windowMs: 60_000 } },
   ),
 };

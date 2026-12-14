@@ -304,11 +304,11 @@ describe("HTTP security headers and next.config.ts", () => {
     const directives = parseCspDirectives(csp);
 
     expect(directives.get("default-src")).toBe("'self'");
-    expect(directives.get("script-src")).toBe("'self' 'unsafe-inline'");
+    expect(directives.get("script-src")).toBe("'self' 'unsafe-inline' https://challenges.cloudflare.com");
     expect(directives.get("script-src")).not.toContain("'unsafe-eval'");
     expect(directives.get("style-src")).toBe("'self' 'unsafe-inline'");
     expect(directives.get("object-src")).toBe("'none'");
-    expect(directives.get("frame-src")).toBe("'none'");
+    expect(directives.get("frame-src")).toBe("https://challenges.cloudflare.com");
     expect(directives.get("frame-ancestors")).toBe("'none'");
     expect(directives.get("base-uri")).toBe("'self'");
     expect(directives.get("form-action")).toBe("'self'");
@@ -688,5 +688,67 @@ describe("Login username & auth JSON payload SQLi/NoSQLi hardening", () => {
       }),
     });
     expect((await handler(validReq)).status).toBe(200);
+  });
+});
+
+describe("DDoS IP rate limiting & Cloudflare Turnstile verification", () => {
+  it("extracts Cloudflare CF-Connecting-IP and enforces sliding-window 429 rate limits", async () => {
+    const { checkRateLimit, getClientIp, resetRateLimits } = await import("./rateLimit");
+    const { withAuthSecurity } = await import("./serverAuth");
+    const { verifyTurnstileToken } = await import("./turnstile");
+
+    resetRateLimits("test-ns");
+    const cfReq = new Request("https://11-10-hnh-page.vercel.app/auth/signin", {
+      headers: {
+        "cf-connecting-ip": "203.0.113.42",
+        "x-forwarded-for": "198.51.100.1, 10.0.0.1",
+      },
+    });
+    expect(getClientIp(cfReq)).toBe("203.0.113.42");
+
+    // 3 requests allowed, 4th blocked with retryAfterSeconds >= 1
+    expect(checkRateLimit("test-ns", "203.0.113.42", { limit: 3, windowMs: 60_000 }, 1000).allowed).toBe(true);
+    expect(checkRateLimit("test-ns", "203.0.113.42", { limit: 3, windowMs: 60_000 }, 2000).allowed).toBe(true);
+    expect(checkRateLimit("test-ns", "203.0.113.42", { limit: 3, windowMs: 60_000 }, 3000).allowed).toBe(true);
+    const blocked = checkRateLimit("test-ns", "203.0.113.42", { limit: 3, windowMs: 60_000 }, 4000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(57);
+
+    // withAuthSecurity returns 429 + Retry-After when IP rate limit is exceeded
+    resetRateLimits("test-auth-rl");
+    const handler = withAuthSecurity(async () => Response.json({ ok: true }), {
+      isProduction: true,
+      allowedOrigins: ["https://11-10-hnh-page.vercel.app"],
+      rateLimitNamespace: "test-auth-rl",
+      rateLimit: { limit: 2, windowMs: 60_000 },
+    });
+    const makeReq = () =>
+      new Request("https://11-10-hnh-page.vercel.app/auth/signin", {
+        method: "POST",
+        headers: {
+          host: "11-10-hnh-page.vercel.app",
+          origin: "https://11-10-hnh-page.vercel.app",
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+          "cf-connecting-ip": "198.51.100.99",
+        },
+        body: JSON.stringify({ args: { username: "minh_anh", password: "Password123!" } }),
+      });
+
+    expect((await handler(makeReq())).status).toBe(200);
+    expect((await handler(makeReq())).status).toBe(200);
+    const rlRes = await handler(makeReq());
+    expect(rlRes.status).toBe(429);
+    expect(rlRes.headers.get("retry-after")).toBeTruthy();
+
+    // Turnstile degrades safely when TURNSTILE_SECRET_KEY is not set, and rejects empty token when set
+    expect(await verifyTurnstileToken(null, "203.0.113.42", "")).toEqual({
+      success: true,
+      enforced: false,
+      errorCodes: [],
+    });
+    const enforcedFail = await verifyTurnstileToken("", "203.0.113.42", "test-secret");
+    expect(enforcedFail.success).toBe(false);
+    expect(enforcedFail.enforced).toBe(true);
   });
 });

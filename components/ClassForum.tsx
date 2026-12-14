@@ -8,6 +8,7 @@ import { api } from "@/convex/_generated/api";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { ClassLanding } from "@/components/ClassLanding";
 import { ClassLogo } from "@/components/ClassLogo";
+import { DynamicBackground } from "@/components/DynamicBackground";
 import { Lightbox, type LightboxItem } from "@/components/Lightbox";
 import { MembersDirectory } from "@/components/MembersDirectory";
 import { TimelineEvents } from "@/components/TimelineEvents";
@@ -304,6 +305,7 @@ export default function ClassForum({
 
   return (
     <div className="app-shell" data-theme={theme}>
+      <DynamicBackground variant="forum" theme={theme} />
       <a href="#main" className="skip-link">
         Đến nội dung chính
       </a>

@@ -3429,3 +3429,207 @@ body {
     animation: none !important;
   }
 }
+
+
+/* ==========================================================================
+   Resource-Optimized Dynamic Background (Aurora Mesh + Grid + Spotlight)
+   ========================================================================== */
+.landing-shell,
+.app-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.dyn-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  --spot-x: 50%;
+  --spot-y: 28%;
+}
+
+.dyn-bg-aurora {
+  position: absolute;
+  border-radius: 999px;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Warm amber-gold silk ribbon */
+.dyn-bg-aurora-a {
+  top: -22%;
+  left: -12%;
+  width: 68vw;
+  height: 68vw;
+  max-width: 860px;
+  max-height: 860px;
+  background: radial-gradient(
+    circle at center,
+    rgba(200, 155, 91, 0.17) 0%,
+    rgba(200, 155, 91, 0.06) 38%,
+    transparent 70%
+  );
+  animation: dynAuroraFloatA 22s ease-in-out infinite alternate;
+}
+
+/* Cool twilight slate-indigo ribbon (echoes class crest) */
+.dyn-bg-aurora-b {
+  top: 8%;
+  right: -16%;
+  width: 64vw;
+  height: 64vw;
+  max-width: 820px;
+  max-height: 820px;
+  background: radial-gradient(
+    circle at center,
+    rgba(104, 132, 194, 0.16) 0%,
+    rgba(78, 102, 156, 0.055) 40%,
+    transparent 72%
+  );
+  animation: dynAuroraFloatB 27s ease-in-out infinite alternate;
+}
+
+/* Deep warm bronze horizon glow */
+.dyn-bg-aurora-c {
+  bottom: -28%;
+  left: 24%;
+  width: 60vw;
+  height: 50vw;
+  max-width: 780px;
+  max-height: 640px;
+  background: radial-gradient(
+    circle at center,
+    rgba(164, 114, 62, 0.11) 0%,
+    rgba(116, 84, 52, 0.04) 45%,
+    transparent 72%
+  );
+  animation: dynAuroraFloatC 31s ease-in-out infinite alternate;
+}
+
+.dyn-bg-forum .dyn-bg-aurora-a,
+.dyn-bg-forum .dyn-bg-aurora-b,
+.dyn-bg-forum .dyn-bg-aurora-c {
+  opacity: 0.65;
+}
+
+/* Light mode forum adaptation — warm archival paper glow */
+.dyn-bg-light .dyn-bg-aurora-a {
+  background: radial-gradient(
+    circle at center,
+    rgba(196, 146, 82, 0.14) 0%,
+    rgba(196, 146, 82, 0.04) 42%,
+    transparent 72%
+  );
+}
+
+.dyn-bg-light .dyn-bg-aurora-b {
+  background: radial-gradient(
+    circle at center,
+    rgba(116, 138, 184, 0.11) 0%,
+    rgba(116, 138, 184, 0.03) 44%,
+    transparent 72%
+  );
+}
+
+.dyn-bg-light .dyn-bg-aurora-c {
+  background: radial-gradient(
+    circle at center,
+    rgba(182, 138, 88, 0.09) 0%,
+    transparent 70%
+  );
+}
+
+/* Subtle architectural dot/hairline grid with radial edge fade */
+.dyn-bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(242, 239, 233, 0.12) 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.34;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, #000 18%, transparent 82%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, #000 18%, transparent 82%);
+}
+
+.dyn-bg-forum .dyn-bg-grid {
+  opacity: 0.22;
+}
+
+.dyn-bg-light .dyn-bg-grid {
+  background-image: radial-gradient(rgba(20, 23, 29, 0.11) 1px, transparent 1px);
+  opacity: 0.35;
+}
+
+/* Cursor-reactive soft spotlight (updated via CSS vars in rAF) */
+.dyn-bg-spotlight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    520px circle at var(--spot-x) var(--spot-y),
+    rgba(200, 155, 91, 0.11),
+    rgba(116, 144, 206, 0.04) 40%,
+    transparent 72%
+  );
+}
+
+.dyn-bg-forum .dyn-bg-spotlight {
+  background: radial-gradient(
+    460px circle at var(--spot-x) var(--spot-y),
+    rgba(200, 155, 91, 0.075),
+    transparent 70%
+  );
+}
+
+.dyn-bg-light .dyn-bg-spotlight {
+  background: radial-gradient(
+    480px circle at var(--spot-x) var(--spot-y),
+    rgba(156, 109, 51, 0.07),
+    transparent 70%
+  );
+}
+
+.dyn-bg-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes dynAuroraFloatA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(7vw, 6vh, 0) scale(1.12);
+  }
+}
+
+@keyframes dynAuroraFloatB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-8vw, 9vh, 0) scale(0.94);
+  }
+}
+
+@keyframes dynAuroraFloatC {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-5vw, -7vh, 0) scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dyn-bg-aurora {
+    animation: none !important;
+  }
+  .dyn-bg-canvas {
+    display: none;
+  }
+}

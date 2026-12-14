@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, CalendarDays, Pause, Play } from "lucide-react";
 import { ClassLogo } from "@/components/ClassLogo";
+import { DynamicBackground } from "@/components/DynamicBackground";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { Lightbox } from "@/components/Lightbox";
 import { safeMediaUrl } from "@/lib/security";
@@ -218,6 +219,7 @@ export function ClassLanding({
 
   return (
     <div className="landing-shell" data-theme="dark">
+      <DynamicBackground variant="landing" theme="dark" />
       <header className={`landing-header ${scrolledHeader ? "is-scrolled" : ""}`}>
         <div className="landing-header-inner">
           <button

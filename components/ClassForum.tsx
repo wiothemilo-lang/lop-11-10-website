@@ -7,6 +7,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { ClassLanding } from "@/components/ClassLanding";
+import { ClassLogo } from "@/components/ClassLogo";
 import { Lightbox, type LightboxItem } from "@/components/Lightbox";
 import { MembersDirectory } from "@/components/MembersDirectory";
 import { TimelineEvents } from "@/components/TimelineEvents";
@@ -17,7 +18,6 @@ import {
   safeYouTubeUrl,
 } from "@/lib/security";
 import {
-  BookOpen,
   LayoutGrid,
   Images,
   CalendarDays,
@@ -309,9 +309,7 @@ export default function ClassForum({
       </a>
       <header className="topbar">
         <button type="button" className="brand" onClick={openLanding}>
-          <span className="brand-symbol" aria-hidden="true">
-            <BookOpen size={20} strokeWidth={1.75} />
-          </span>
+          <ClassLogo size="sm" alt={`Logo lớp ${className}`} />
           <span>
             <strong>
               Lớp {className}

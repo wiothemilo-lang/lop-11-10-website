@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, BookOpen, CalendarDays, Pause, Play } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarDays, Pause, Play } from "lucide-react";
+import { ClassLogo } from "@/components/ClassLogo";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { Lightbox } from "@/components/Lightbox";
 import { safeMediaUrl } from "@/lib/security";
@@ -224,9 +225,7 @@ export function ClassLanding({
             className="landing-brand"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           >
-            <span className="landing-brand-mark" aria-hidden="true">
-              <BookOpen size={18} strokeWidth={1.75} />
-            </span>
+            <ClassLogo size="sm" alt={`Logo lớp ${className}`} />
             <span className="landing-brand-text">
               <strong>Lớp {className}.</strong>
               <small>{schoolName}</small>
@@ -262,6 +261,13 @@ export function ClassLanding({
           <div className="landing-wrap landing-hero-stack">
             <div className="landing-hero-grid">
               <div ref={heroCopyRef} className="landing-hero-copy">
+                <div className="landing-hero-crest">
+                  <ClassLogo size="md" alt={`Biểu trưng lớp ${className}`} />
+                  <div className="landing-hero-crest-meta">
+                    <strong>Biểu trưng lớp {className}</strong>
+                    <span>{schoolName} • {cohort}</span>
+                  </div>
+                </div>
                 <h1 className="landing-title">
                   Chuyện lớp {className}, kể ở đây.
                 </h1>

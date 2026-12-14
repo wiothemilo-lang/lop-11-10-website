@@ -3184,3 +3184,248 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
+
+
+/* ==========================================================================
+   Class Logo — Animated Luminous Border Beam (Aceternity / Magic UI style)
+   ========================================================================== */
+@property --logo-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes classLogoSpin {
+  0% {
+    --logo-angle: 0deg;
+  }
+  100% {
+    --logo-angle: 360deg;
+  }
+}
+
+@keyframes classLogoOrbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes classLogoBreath {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes classLogoSheen {
+  0% {
+    transform: translateX(-140%) rotate(25deg);
+  }
+  100% {
+    transform: translateX(220%) rotate(25deg);
+  }
+}
+
+.class-logo-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  flex-shrink: 0;
+  padding: 2.5px;
+  isolation: isolate;
+  transition: transform 0.35s var(--ease-out);
+}
+
+.class-logo-sm {
+  width: 42px;
+  height: 42px;
+  padding: 2px;
+}
+
+.class-logo-md {
+  width: 64px;
+  height: 64px;
+  padding: 2.5px;
+}
+
+.class-logo-lg {
+  width: 88px;
+  height: 88px;
+  padding: 3px;
+}
+
+.class-logo-frame.is-interactive:hover {
+  transform: scale(1.06);
+}
+
+/* Soft ambient breathing halo behind the circular crest */
+.class-logo-glow {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  background: conic-gradient(
+    from var(--logo-angle),
+    rgba(200, 155, 91, 0.55),
+    rgba(148, 169, 214, 0.55),
+    rgba(242, 239, 233, 0.35),
+    rgba(92, 108, 148, 0.55),
+    rgba(200, 155, 91, 0.55)
+  );
+  filter: blur(9px);
+  z-index: -2;
+  animation:
+    classLogoSpin 6s linear infinite,
+    classLogoBreath 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.class-logo-sm .class-logo-glow {
+  inset: -2px;
+  filter: blur(6px);
+}
+
+/* Crisp rotating luminous border beam (Magic UI / Aceternity Moving Border) */
+.class-logo-beam {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: conic-gradient(
+    from var(--logo-angle),
+    transparent 0deg,
+    rgba(166, 188, 230, 0.35) 55deg,
+    #f2efe9 95deg,
+    #c89b5b 130deg,
+    rgba(118, 138, 184, 0.45) 185deg,
+    transparent 240deg,
+    rgba(200, 155, 91, 0.6) 310deg,
+    transparent 360deg
+  );
+  z-index: -1;
+  animation: classLogoSpin 4.5s linear infinite;
+  pointer-events: none;
+}
+
+.class-logo-frame.is-interactive:hover .class-logo-beam {
+  animation-duration: 2.2s;
+}
+
+/* Orbiting starlight spark along the perimeter */
+.class-logo-orbit {
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  animation: classLogoOrbit 6.5s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.class-logo-spark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: #fff9ec;
+  box-shadow:
+    0 0 6px 1.5px rgba(200, 155, 91, 0.9),
+    0 0 12px 2px rgba(170, 194, 240, 0.75);
+}
+
+.class-logo-sm .class-logo-spark {
+  width: 3.5px;
+  height: 3.5px;
+}
+
+/* Inner circular crest container */
+.class-logo-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.class-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 999px;
+}
+
+/* Subtle diagonal glass sheen sweep */
+.class-logo-sheen {
+  position: absolute;
+  inset: -25%;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: translateX(-140%) rotate(25deg);
+  pointer-events: none;
+}
+
+.class-logo-frame.is-interactive:hover .class-logo-sheen {
+  animation: classLogoSheen 0.85s var(--ease-out);
+}
+
+/* Hero emblem lockup on landing page */
+.landing-hero-crest {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(242, 239, 233, 0.11);
+  backdrop-filter: blur(10px);
+  width: fit-content;
+}
+
+.landing-hero-crest-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+
+.landing-hero-crest-meta strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--noir-ink);
+}
+
+.landing-hero-crest-meta span {
+  font-size: 12px;
+  color: var(--noir-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .class-logo-glow,
+  .class-logo-beam,
+  .class-logo-orbit,
+  .class-logo-sheen {
+    animation: none !important;
+  }
+}

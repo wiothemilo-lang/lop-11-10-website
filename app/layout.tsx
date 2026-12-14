@@ -21,7 +21,7 @@ const beVietnamPro = Be_Vietnam_Pro({
 
 export const metadata: Metadata = {
   title: "Lớp 11/10 • THPT Huỳnh Ngọc Huệ",
-  icons: { icon: "/favicon.svg" },
+  icons: { icon: "/class-logo.png", apple: "/class-logo.png" },
   description: "Không gian chung của lớp 11/10, THPT Huỳnh Ngọc Huệ. Niên khóa 2025–2028.",
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

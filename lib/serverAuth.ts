@@ -284,7 +284,11 @@ function getConvexAuthServer(): ConvexAuthServer {
     convexUrl,
     refreshSession: api.auth.refreshSession,
     signOut: api.auth.signOut,
-    signIn: [api.auth.completeSignInWithGoogle],
+    signIn: [
+      api.auth.completeSignInWithGoogle,
+      api.auth.signInWithUsernamePassword,
+      api.auth.signUpWithUsernamePassword,
+    ],
     cookieOptions: getAuthCookieOptions(isProduction),
     allowedOrigins: resolveServerAllowedOrigins(siteUrl),
   });

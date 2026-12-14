@@ -6,11 +6,27 @@ export const postStatus = v.union(v.literal("pending"), v.literal("approved"), v
 export const role = v.union(v.literal("visitor"), v.literal("member"), v.literal("admin"));
 export const membershipStatus = v.union(v.literal("none"), v.literal("pending"), v.literal("approved"), v.literal("rejected"));
 export const mediaType = v.union(v.literal("image"), v.literal("video"));
+export const reactionKind = v.union(
+  v.literal("heart"),
+  v.literal("haha"),
+  v.literal("fire"),
+  v.literal("memory")
+);
 export default defineSchema({
-  users: defineTable({ name: v.string(), image: v.optional(v.string()), role, membershipStatus }),
+  users: defineTable({
+    name: v.string(),
+    image: v.optional(v.string()),
+    nickname: v.optional(v.string()),
+    bio: v.optional(v.string()),
+    classRole: v.optional(v.string()),
+    role,
+    membershipStatus,
+  }).index("by_role", ["role"]),
   settings: defineTable({ key: v.literal("class"), className: v.string(), schoolName: v.string(), cohort: v.string(), introText: v.optional(v.string()), featuredMediaIds: v.optional(v.array(v.id("media"))), mediaBytes: v.number(), videoBytes: v.number() }).index("by_key", ["key"]),
   membershipRequests: defineTable({ userId: v.id("users"), message: v.optional(v.string()), status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")) }).index("by_userId", ["userId"]).index("by_status", ["status"]),
   posts: defineTable({ authorId: v.id("users"), title: v.string(), body: v.string(), kind: postKind, status: postStatus, mediaIds: v.array(v.id("media")), youtubeUrl: v.optional(v.string()), eventAt: v.optional(v.number()), eventLocation: v.optional(v.string()), rejectionReason: v.optional(v.string()), reviewedAt: v.optional(v.number()) }).index("by_status", ["status"]).index("by_status_and_kind", ["status", "kind"]).index("by_authorId", ["authorId"]),
   media: defineTable({ ownerId: v.id("users"), storageId: v.id("_storage"), type: mediaType, size: v.number(), postId: v.optional(v.id("posts")) }).index("by_storageId", ["storageId"]).index("by_ownerId", ["ownerId"]),
   comments: defineTable({ postId: v.id("posts"), authorId: v.id("users"), body: v.string() }).index("by_postId", ["postId"]),
+  reactions: defineTable({ postId: v.id("posts"), userId: v.id("users"), kind: reactionKind }).index("by_postId", ["postId"]).index("by_post_and_user", ["postId", "userId"]),
+  eventRsvps: defineTable({ postId: v.id("posts"), userId: v.id("users") }).index("by_postId", ["postId"]).index("by_post_and_user", ["postId", "userId"]),
 });

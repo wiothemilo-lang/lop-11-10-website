@@ -44,21 +44,44 @@ describe("class forum authorization and moderation", () => {
     await expect(t.query(api.forum.adminQueue, {})).rejects.toThrow();
     await expect(t.mutation(api.forum.generateUploadUrl, {})).rejects.toThrow();
   });
-  it("requires approved membership to post and admin approval to publish", async () => {
+  it("publishes approved member posts directly and supports admin hide/re-review, reactions, RSVP, and profile updates", async () => {
     const t = setup(), ids = await users(t);
     const visitor = t.withIdentity({ subject: ids.visitor }), member = t.withIdentity({ subject: ids.member }), admin = t.withIdentity({ subject: ids.admin });
     await expect(visitor.mutation(api.forum.createPost, { title: "Bài thử", body: "Nội dung", kind: "post" })).rejects.toThrow();
     const postId = await member.mutation(api.forum.createPost, { title: "Bài thử", body: "Nội dung", kind: "post" });
-    expect(await t.query(api.forum.listPosts, {})).toEqual([]);
-    expect((await member.query(api.forum.myPosts, {}))[0].status).toBe("pending");
-    await expect(member.mutation(api.forum.reviewPost, { postId, approve: true })).rejects.toThrow();
-    await admin.mutation(api.forum.reviewPost, { postId, approve: true });
     expect((await t.query(api.forum.listPosts, {}))[0]._id).toBe(postId);
+    expect((await member.query(api.forum.myPosts, {}))[0].status).toBe("approved");
+
+    // Reactions & comments on live post
+    await visitor.mutation(api.forum.toggleReaction, { postId, kind: "heart" });
+    expect((await t.query(api.forum.listPosts, {}))[0].reactionCounts.heart).toBe(1);
     await visitor.mutation(api.forum.comment, { postId, body: "Chúc lớp mình vui!" });
     expect((await t.query(api.forum.listComments, { postId }))[0].authorName).toBe("Khách");
-    await member.mutation(api.forum.editPost, { postId, title: "Đã sửa", body: "Cần duyệt lại" });
+
+    // Admin can hide post; member editing a hidden post puts it back to pending for admin review
+    await expect(member.mutation(api.forum.hidePost, { postId, reason: "Không được phép" })).rejects.toThrow();
+    await admin.mutation(api.forum.hidePost, { postId, reason: "Cần chỉnh lại nội dung" });
     expect(await t.query(api.forum.listPosts, {})).toEqual([]);
     expect(await t.query(api.forum.listComments, { postId })).toEqual([]);
+    await member.mutation(api.forum.editPost, { postId, title: "Đã sửa", body: "Xin duyệt lại" });
+    expect((await member.query(api.forum.myPosts, {}))[0].status).toBe("pending");
+    await admin.mutation(api.forum.reviewPost, { postId, approve: true });
+    expect((await t.query(api.forum.listPosts, {}))[0].title).toBe("Đã sửa");
+
+    // Event RSVP & Member Profile Directory
+    const eventId = await member.mutation(api.forum.createPost, {
+      title: "Họp lớp cuối năm",
+      body: "Hẹn nhau nhé!",
+      kind: "event",
+      eventAt: Date.UTC(2027, 4, 20, 10, 0),
+      eventLocation: "Sân trường THPT Huỳnh Ngọc Huệ",
+    });
+    expect(await visitor.mutation(api.forum.toggleEventRsvp, { postId: eventId })).toBe(true);
+    const events = await t.query(api.forum.listPosts, { kind: "event" });
+    expect(events[0].rsvpCount).toBe(1);
+    await member.mutation(api.forum.updateProfile, { name: "Minh Anh", nickname: "Mèo", classRole: "Tổ 2", bio: "11/10 mãi đỉnh" });
+    const members = await t.query(api.forum.listMembers, {});
+    expect(members.find(m => m._id === ids.member)?.nickname).toBe("Mèo");
   });
   it("only admin grants membership and changes the class name", async () => {
     const t = setup(), ids = await users(t);

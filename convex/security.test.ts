@@ -251,17 +251,15 @@ describe("2. Injection resistance, control-char stripping, and input bounds", ()
     const t = setup();
     const ids = await seedActors(t);
     const member = t.withIdentity({ subject: ids.memberA });
-    const admin = t.withIdentity({ subject: ids.admin });
 
     const sqliTitle = `' OR '1'='1"; DROP TABLE users;--`;
     const nosqlAndProtoBody = `{"$ne": null} {"$gt": ""} __proto__ constructor prototype`;
 
-    const postId = await member.mutation(api.forum.createPost, {
+    await member.mutation(api.forum.createPost, {
       title: sqliTitle,
       body: nosqlAndProtoBody,
       kind: "post",
     });
-    await admin.mutation(api.forum.reviewPost, { postId, approve: true });
 
     const posts = await t.query(api.forum.listPosts, {});
     expect(posts).toHaveLength(1);
@@ -318,9 +316,8 @@ describe("2. Injection resistance, control-char stripping, and input bounds", ()
       eventLocation: "Sân\u0000 trường\u001b\tTHPT",
     });
 
-    await admin.mutation(api.forum.reviewPost, {
+    await admin.mutation(api.forum.hidePost, {
       postId,
-      approve: false,
       reason: "Cần\u0000 bổ sung\u202e giờ hẹn",
     });
     const rejectedMine = await member.query(api.forum.myPosts, {});
@@ -413,7 +410,6 @@ describe("3. XSS & YouTube URL spoofing defense", () => {
     const t = setup();
     const ids = await seedActors(t);
     const member = t.withIdentity({ subject: ids.memberA });
-    const admin = t.withIdentity({ subject: ids.admin });
 
     const maliciousUrls = [
       "javascript:alert(1)",
@@ -444,13 +440,12 @@ describe("3. XSS & YouTube URL spoofing defense", () => {
       ).rejects.toThrow();
     }
 
-    const postId = await member.mutation(api.forum.createPost, {
+    await member.mutation(api.forum.createPost, {
       title: `<script>alert(1)</script><img src=x onerror=alert(1)>`,
       body: `<svg onload=alert(1)>`,
       kind: "post",
       youtubeUrl: "HTTPS://WWW.YOUTUBE.COM:443/watch?v=dQw4w9WgXcQ",
     });
-    await admin.mutation(api.forum.reviewPost, { postId, approve: true });
 
     const [post] = await t.query(api.forum.listPosts, {});
     expect(post.youtubeUrl).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
@@ -525,10 +520,11 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
 
     // Anonymous: public reads succeed, all private queries & mutations denied.
     expect(await t.query(api.forum.me, {})).toBeNull();
-    expect(await t.query(api.forum.listPosts, {})).toEqual([]);
+    expect(await t.query(api.forum.listPosts, {})).toHaveLength(1);
     expect((await t.query(api.forum.getSettings, {})).className).toBe("11/10");
     expect(await t.query(api.forum.getAuthStatus, {})).toEqual({
       googleConfigured: false,
+      passwordEnabled: true,
     });
     await expect(t.query(api.forum.myPosts, {})).rejects.toThrow();
     await expect(t.query(api.forum.adminQueue, {})).rejects.toThrow();
@@ -657,13 +653,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
       })
     ).rejects.toThrow();
 
-    // Cannot comment on pending post, and listComments returns [] for pending post.
-    await expect(
-      visitorA.mutation(api.forum.comment, { postId: post1, body: "Chưa duyệt" })
-    ).rejects.toThrow();
-    expect(await t.query(api.forum.listComments, { postId: post1 })).toEqual([]);
-
-    // Cross-user post edit: Member B cannot edit Member A's post.
+    // Cross-user post edit & delete: Member B cannot edit or delete Member A's post.
     await expect(
       memberB.mutation(api.forum.editPost, {
         postId: post1,
@@ -671,30 +661,39 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
         body: "Bị chiếm quyền",
       })
     ).rejects.toThrow();
-
-    // Admin rejects post1 without reason -> rejected by validation.
     await expect(
-      admin.mutation(api.forum.reviewPost, { postId: post1, approve: false, reason: "   " })
+      memberB.mutation(api.forum.deletePost, { postId: post1 })
     ).rejects.toThrow();
-    // Admin rejects with reason -> cannot comment on rejected post, cannot re-review already rejected post.
-    await admin.mutation(api.forum.reviewPost, {
+
+    // Admin hides post1 without reason -> rejected by validation.
+    await expect(
+      admin.mutation(api.forum.hidePost, { postId: post1, reason: "   " })
+    ).rejects.toThrow();
+    // Admin hides with reason -> cannot comment/react on hidden post, listComments returns [], cannot reviewPost while rejected.
+    await admin.mutation(api.forum.hidePost, {
       postId: post1,
-      approve: false,
       reason: "Bổ sung mô tả",
     });
     await expect(
-      visitorA.mutation(api.forum.comment, { postId: post1, body: "Bình luận bài từ chối" })
+      visitorA.mutation(api.forum.comment, { postId: post1, body: "Bình luận bài bị ẩn" })
     ).rejects.toThrow();
+    await expect(
+      visitorA.mutation(api.forum.toggleReaction, { postId: post1, kind: "heart" })
+    ).rejects.toThrow();
+    expect(await t.query(api.forum.listComments, { postId: post1 })).toEqual([]);
     await expect(
       admin.mutation(api.forum.reviewPost, { postId: post1, approve: true })
     ).rejects.toThrow();
 
-    // Member A edits -> returns to pending; Admin approves -> comments open.
+    // Member A editing a hidden post resets it to pending (cannot bypass admin hide).
     await memberA.mutation(api.forum.editPost, {
       postId: post1,
       title: "Bài 1 đã chỉnh",
-      body: "Mô tả đầy đủ",
+      body: "Nội dung đã bổ sung",
     });
+    await expect(
+      visitorA.mutation(api.forum.comment, { postId: post1, body: "Chưa duyệt lại" })
+    ).rejects.toThrow();
     await admin.mutation(api.forum.reviewPost, { postId: post1, approve: true });
 
     const commentId = await visitorA.mutation(api.forum.comment, {
@@ -779,14 +778,12 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     const t = setup();
     const ids = await seedActors(t);
     const member = t.withIdentity({ subject: ids.memberA });
-    const admin = t.withIdentity({ subject: ids.admin });
 
     const postId = await member.mutation(api.forum.createPost, {
       title: "Công khai",
       body: "Nội dung công khai",
       kind: "post",
     });
-    await admin.mutation(api.forum.reviewPost, { postId, approve: true });
     await member.mutation(api.forum.comment, { postId, body: "Chào lớp!" });
 
     const [post] = await t.query(api.forum.listPosts, {});
@@ -804,7 +801,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     expect("key" in settings).toBe(false);
 
     const authStatus = await t.query(api.forum.getAuthStatus, {});
-    expect(Object.keys(authStatus)).toEqual(["googleConfigured"]);
+    expect(Object.keys(authStatus).sort()).toEqual(["googleConfigured", "passwordEnabled"]);
   });
 });
 
@@ -1099,8 +1096,6 @@ describe("5. Upload validation, _storage cleanup, quotas, and rate limiting", ()
     await expect(
       memberA.mutation(api.forum.createPost, { title: "P4", body: "B4", kind: "post" })
     ).rejects.toThrow();
-
-    await admin.mutation(api.forum.reviewPost, { postId: post1, approve: true });
 
     // comments: 5/min
     for (let i = 0; i < 5; i++) {

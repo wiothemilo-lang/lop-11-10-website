@@ -1,14 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, BookOpen, Pause, Play } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, CalendarDays, Pause, Play } from "lucide-react";
 import { GoogleAccount } from "@/components/GoogleAccount";
+import { Lightbox } from "@/components/Lightbox";
 import { safeMediaUrl } from "@/lib/security";
 
 export interface LandingPhoto {
   id: string;
   url: string;
   alt: string;
+}
+
+export interface ClassStatsSummary {
+  memberCount: number;
+  postCount: number;
+  albumCount: number;
+  eventCount: number;
+  nextEvent: {
+    _id: string;
+    title: string;
+    eventAt: number;
+    eventLocation?: string;
+  } | null;
 }
 
 const DEFAULT_LANDING_PHOTOS: LandingPhoto[] = [
@@ -34,15 +48,24 @@ const DEFAULT_LANDING_PHOTOS: LandingPhoto[] = [
   },
 ];
 
+const formatEventShort = (n: number) =>
+  new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(n);
+
 interface ClassLandingProps {
   className: string;
   schoolName: string;
   cohort: string;
   introText: string;
   featuredMedia: Array<{ _id: string; url: string }>;
+  stats?: ClassStatsSummary;
   userName?: string;
   userImage?: string;
-  onEnterForum: () => void;
+  onEnterForum: (initialTab?: "all" | "album" | "event" | "members") => void;
+  onNotify?: (msg: string) => void;
 }
 
 export function ClassLanding({
@@ -51,11 +74,13 @@ export function ClassLanding({
   cohort,
   introText,
   featuredMedia,
+  stats,
   userName,
   userImage,
   onEnterForum,
+  onNotify,
 }: ClassLandingProps) {
-  const safeFeaturedPhotos: LandingPhoto[] = featuredMedia.flatMap((item, idx) => {
+  const safeFeatured = featuredMedia.flatMap((item, idx) => {
     const safeUrl = safeMediaUrl(item.url);
     if (!safeUrl) return [];
     return [
@@ -66,33 +91,32 @@ export function ClassLanding({
       },
     ];
   });
-  const hasRealFeatured = safeFeaturedPhotos.length > 0;
-  const photos: LandingPhoto[] = hasRealFeatured
-    ? safeFeaturedPhotos
-    : DEFAULT_LANDING_PHOTOS.filter(photo => safeMediaUrl(photo.url) !== null);
-  const safeUserImage = safeMediaUrl(userImage) ?? undefined;
+  const hasRealFeatured = safeFeatured.length > 0;
+  const photos: LandingPhoto[] = hasRealFeatured ? safeFeatured : DEFAULT_LANDING_PHOTOS;
 
   // Duplicate list for seamless infinite horizontal loop in the hero right-side reel
   const reelPhotos = photos.length > 1 ? [...photos, ...photos] : photos;
   const reelDurationSec = Math.max(18, photos.length * 6.5);
 
   const heroRef = useRef<HTMLElement>(null);
+  const heroCopyRef = useRef<HTMLDivElement>(null);
   const trackSectionRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const frameRefs = useRef<Array<HTMLElement | null>>([]);
+
   const [scrolledHeader, setScrolledHeader] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [reelPaused, setReelPaused] = useState(false);
   const [heroOffscreen, setHeroOffscreen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // Stop nonessential auto-scroll loop when hero is offscreen
   useEffect(() => {
     const hero = heroRef.current;
     if (!hero || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => setHeroOffscreen(!entry.isIntersecting),
-      { threshold: 0.05 }
+      { threshold: 0.05 },
     );
     observer.observe(hero);
     return () => observer.disconnect();
@@ -106,11 +130,25 @@ export function ClassLanding({
       const scrollY = window.scrollY;
       setScrolledHeader(scrollY > 40);
 
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // Subtle kinetic parallax on hero copy during initial scroll
+      const heroCopy = heroCopyRef.current;
+      if (heroCopy) {
+        if (reducedMotion || window.innerWidth <= 768) {
+          heroCopy.style.transform = "";
+          heroCopy.style.opacity = "";
+        } else {
+          const heroRatio = Math.min(1, Math.max(0, scrollY / (window.innerHeight * 0.9)));
+          heroCopy.style.transform = `translate3d(0, ${(heroRatio * -28).toFixed(1)}px, 0)`;
+          heroCopy.style.opacity = (1 - heroRatio * 0.45).toFixed(3);
+        }
+      }
+
       const section = trackSectionRef.current;
       const rail = railRef.current;
       if (!section || !rail) return;
 
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (reducedMotion || window.innerWidth <= 768) {
         rail.style.transform = "";
         return;
@@ -130,19 +168,21 @@ export function ClassLanding({
 
       const nextIndex = Math.min(
         photos.length - 1,
-        Math.max(0, Math.round(progress * (photos.length - 1)))
+        Math.max(0, Math.round(progress * (photos.length - 1))),
       );
       setActiveIndex(prev => (prev === nextIndex ? prev : nextIndex));
 
       const viewportCenter = window.innerWidth * 0.5;
-      frameRefs.current.forEach(el => {
+      frameRefs.current.forEach((el, idx) => {
         if (!el) return;
         const box = el.getBoundingClientRect();
         const center = box.left + box.width * 0.5;
-        const dist = Math.min(1, Math.abs(center - viewportCenter) / (window.innerWidth * 0.65));
-        const scale = 1 - dist * 0.055;
-        const opacity = 1 - dist * 0.38;
-        el.style.transform = `scale(${scale.toFixed(4)})`;
+        const signed = (center - viewportCenter) / (window.innerWidth * 0.65);
+        const dist = Math.min(1, Math.abs(signed));
+        const scale = 1 - dist * 0.06;
+        const opacity = 1 - dist * 0.4;
+        const depthY = (idx % 2 === 0 ? -1 : 1) * signed * 14;
+        el.style.transform = `translate3d(0, ${depthY.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
         el.style.opacity = opacity.toFixed(3);
       });
     };
@@ -169,7 +209,7 @@ export function ClassLanding({
   const isReelStopped = reelPaused || heroOffscreen || photos.length <= 1;
 
   return (
-    <div className="landing-shell">
+    <div className="landing-shell" data-theme="dark">
       <header className={`landing-header ${scrolledHeader ? "is-scrolled" : ""}`}>
         <div className="landing-header-inner">
           <button
@@ -186,12 +226,24 @@ export function ClassLanding({
             </span>
           </button>
 
-          <div className="landing-header-actions">
-            <button type="button" className="landing-nav-link" onClick={onEnterForum}>
-              Bảng tin lớp
+          <nav className="landing-header-nav" aria-label="Lối tắt nhanh">
+            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("all")}>
+              Bảng tin
             </button>
+            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("album")}>
+              Album
+            </button>
+            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("event")}>
+              Timeline
+            </button>
+            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("members")}>
+              Thành viên
+            </button>
+          </nav>
+
+          <div className="landing-header-actions">
             <div className="landing-account-wrap">
-              <GoogleAccount name={userName} image={safeUserImage} />
+              <GoogleAccount name={userName} image={userImage} onNotify={onNotify} />
             </div>
           </div>
         </div>
@@ -200,62 +252,102 @@ export function ClassLanding({
       <main>
         <section ref={heroRef} className="landing-hero">
           <div className="landing-hero-ambient" aria-hidden="true" />
-          <div className="landing-wrap landing-hero-grid">
-            <div className="landing-hero-copy">
-              <h1 className="landing-title">
-                Chuyện lớp {className}, kể ở đây.
-              </h1>
-              <p className="landing-intro">{introText}</p>
-              <p className="landing-meta">
-                {schoolName} — Niên khóa {cohort}
-              </p>
-              <div className="landing-hero-actions">
-                <button type="button" className="btn-noir-primary" onClick={onEnterForum}>
-                  <span>Vào không gian lớp</span>
-                  <ArrowRight size={17} strokeWidth={1.8} />
-                </button>
-                <button type="button" className="btn-noir-ghost" onClick={scrollToGallery}>
-                  <span>Xem khung hình</span>
-                  <ArrowDown size={16} strokeWidth={1.8} />
-                </button>
-              </div>
-            </div>
-
-            <div className="landing-hero-preview">
-              <div className="landing-hero-reel">
-                <div
-                  className={`landing-hero-reel-track ${isReelStopped ? "is-paused" : ""}`}
-                  style={{ ["--reel-duration" as string]: `${reelDurationSec}s` }}
-                >
-                  {reelPhotos.map((photo, idx) => (
-                    <div
-                      key={`${photo.id}-${idx}`}
-                      className="landing-hero-reel-item"
-                      aria-hidden={idx >= photos.length}
-                    >
-                      <img
-                        src={photo.url}
-                        alt={idx >= photos.length ? "" : photo.alt}
-                        loading={idx < 2 ? "eager" : "lazy"}
-                      />
-                    </div>
-                  ))}
+          <div className="landing-wrap landing-hero-stack">
+            <div className="landing-hero-grid">
+              <div ref={heroCopyRef} className="landing-hero-copy">
+                <h1 className="landing-title">
+                  Chuyện lớp {className}, kể ở đây.
+                </h1>
+                <p className="landing-intro">{introText}</p>
+                <p className="landing-meta">
+                  {schoolName} — Niên khóa {cohort}
+                </p>
+                <div className="landing-hero-actions">
+                  <button type="button" className="btn-noir-primary" onClick={() => onEnterForum("all")}>
+                    <span>Vào không gian lớp</span>
+                    <ArrowRight size={17} strokeWidth={1.8} />
+                  </button>
+                  <button type="button" className="btn-noir-ghost" onClick={scrollToGallery}>
+                    <span>Xem khung hình</span>
+                    <ArrowDown size={16} strokeWidth={1.8} />
+                  </button>
                 </div>
               </div>
 
-              {photos.length > 1 && (
-                <button
-                  type="button"
-                  className="landing-reel-toggle"
-                  aria-label={reelPaused ? "Tiếp tục cuộn ảnh" : "Tạm dừng cuộn ảnh"}
-                  aria-pressed={reelPaused}
-                  title={reelPaused ? "Tiếp tục cuộn ảnh" : "Tạm dừng cuộn ảnh"}
-                  onClick={() => setReelPaused(prev => !prev)}
-                >
-                  {reelPaused ? <Play size={14} /> : <Pause size={14} />}
-                </button>
-              )}
+              <div className="landing-hero-preview">
+                <div className="landing-hero-reel">
+                  <div
+                    className={`landing-hero-reel-track ${isReelStopped ? "is-paused" : ""}`}
+                    style={{ ["--reel-duration" as string]: `${reelDurationSec}s` }}
+                  >
+                    {reelPhotos.map((photo, idx) => (
+                      <button
+                        type="button"
+                        key={`${photo.id}-${idx}`}
+                        className="landing-hero-reel-item"
+                        aria-hidden={idx >= photos.length}
+                        tabIndex={idx >= photos.length ? -1 : 0}
+                        aria-label={`Phóng to ${photo.alt}`}
+                        onClick={() => setLightboxIndex(idx % photos.length)}
+                      >
+                        <img
+                          src={photo.url}
+                          alt={idx >= photos.length ? "" : photo.alt}
+                          loading={idx < 2 ? "eager" : "lazy"}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {photos.length > 1 && (
+                  <button
+                    type="button"
+                    className="landing-reel-toggle"
+                    aria-label={reelPaused ? "Tiếp tục cuộn ảnh" : "Tạm dừng cuộn ảnh"}
+                    aria-pressed={reelPaused}
+                    title={reelPaused ? "Tiếp tục cuộn ảnh" : "Tạm dừng cuộn ảnh"}
+                    onClick={() => setReelPaused(prev => !prev)}
+                  >
+                    {reelPaused ? <Play size={14} /> : <Pause size={14} />}
+                  </button>
+                )}
+              </div>
             </div>
+
+            {stats && (
+              <div className="landing-pulse-strip">
+                <button type="button" className="pulse-item" onClick={() => onEnterForum("members")}>
+                  <strong>{stats.memberCount}</strong>
+                  <span>Thành viên lớp</span>
+                </button>
+                <button type="button" className="pulse-item" onClick={() => onEnterForum("all")}>
+                  <strong>{stats.postCount}</strong>
+                  <span>Câu chuyện</span>
+                </button>
+                <button type="button" className="pulse-item" onClick={() => onEnterForum("album")}>
+                  <strong>{stats.albumCount}</strong>
+                  <span>Album ảnh</span>
+                </button>
+                {stats.nextEvent ? (
+                  <button
+                    type="button"
+                    className="pulse-item pulse-event"
+                    onClick={() => onEnterForum("event")}
+                  >
+                    <CalendarDays size={16} />
+                    <span>
+                      Sắp tới: <strong>{stats.nextEvent.title}</strong> ({formatEventShort(stats.nextEvent.eventAt)})
+                    </span>
+                  </button>
+                ) : (
+                  <button type="button" className="pulse-item" onClick={() => onEnterForum("event")}>
+                    <strong>{cohort}</strong>
+                    <span>Dòng thời gian</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </section>
 
@@ -289,9 +381,14 @@ export function ClassLanding({
                     }}
                     className={`landing-frame ${index % 2 === 1 ? "is-portrait" : "is-landscape"}`}
                   >
-                    <div className="landing-frame-media">
+                    <button
+                      type="button"
+                      className="landing-frame-media"
+                      aria-label={`Xem lớn ${photo.alt}`}
+                      onClick={() => setLightboxIndex(index)}
+                    >
                       <img src={photo.url} alt={photo.alt} loading={index === 0 ? "eager" : "lazy"} />
-                    </div>
+                    </button>
                   </figure>
                 ))}
               </div>
@@ -301,8 +398,8 @@ export function ClassLanding({
               <div className="landing-progress-track" aria-hidden="true">
                 <div className="landing-progress-fill" style={{ width: `${Math.max(8, progressPct)}%` }} />
               </div>
-              <button type="button" className="landing-inline-cta" onClick={onEnterForum}>
-                <span>Xem toàn bộ bảng tin và album</span>
+              <button type="button" className="landing-inline-cta" onClick={() => onEnterForum("album")}>
+                <span>Mở toàn bộ album và bảng tin</span>
                 <ArrowRight size={15} strokeWidth={1.8} />
               </button>
             </div>
@@ -313,12 +410,15 @@ export function ClassLanding({
           <div className="landing-wrap landing-closing-inner">
             <h2>Dù hôm nay hay nhiều năm sau, chúng mình vẫn có một nơi để trở về.</h2>
             <p>
-              Đọc bài viết, xem album ảnh và theo dõi các sự kiện chung của lớp {className}.
+              Đọc bài viết, xem album ảnh, theo dõi dòng thời gian 2025–2028 và kết nối cùng thành viên lớp {className}.
             </p>
             <div className="landing-closing-actions">
-              <button type="button" className="btn-noir-primary" onClick={onEnterForum}>
+              <button type="button" className="btn-noir-primary" onClick={() => onEnterForum("all")}>
                 <span>Mở bảng tin lớp {className}</span>
                 <ArrowRight size={17} strokeWidth={1.8} />
+              </button>
+              <button type="button" className="btn-noir-ghost" onClick={() => onEnterForum("members")}>
+                <span>Xem sổ mặt thành viên</span>
               </button>
             </div>
           </div>
@@ -330,6 +430,15 @@ export function ClassLanding({
           </footer>
         </section>
       </main>
+
+      {lightboxIndex !== null && (
+        <Lightbox
+          items={photos}
+          index={lightboxIndex}
+          onChangeIndex={setLightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
     </div>
   );
 }

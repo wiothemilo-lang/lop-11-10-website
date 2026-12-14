@@ -3,9 +3,10 @@ import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
 import { v, ConvexError } from "convex/values";
 import { query, mutation, env } from "./_generated/server";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { components } from "./_generated/api";
-import { mediaType, postKind, postStatus, role, membershipStatus } from "./schema";
+import { mediaType, postKind, postStatus, role, membershipStatus, reactionKind } from "./schema";
+import { isConfiguredAdminUsername } from "./users";
 
 const defaults = {
   className: "11/10",
@@ -51,10 +52,57 @@ const limiter = new RateLimiter(components.rateLimiter, {
   registerUploads: { kind: "token bucket", rate: 10, period: MINUTE, capacity: 10 },
   discardUploads: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 20 },
   membership: { kind: "token bucket", rate: 1, period: MINUTE, capacity: 1 },
+  reactions: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 30 },
+  rsvps: { kind: "token bucket", rate: 15, period: MINUTE, capacity: 15 },
+  profile: { kind: "token bucket", rate: 10, period: MINUTE, capacity: 10 },
 });
-const userView = v.object({ _id: v.id("users"), name: v.string(), image: v.optional(v.string()), role, membershipStatus });
+const reactionCountsView = v.object({
+  heart: v.number(),
+  haha: v.number(),
+  fire: v.number(),
+  memory: v.number(),
+});
+const userView = v.object({
+  _id: v.id("users"),
+  name: v.string(),
+  image: v.optional(v.string()),
+  nickname: v.optional(v.string()),
+  bio: v.optional(v.string()),
+  classRole: v.optional(v.string()),
+  role,
+  membershipStatus,
+});
+const memberView = v.object({
+  _id: v.id("users"),
+  name: v.string(),
+  image: v.optional(v.string()),
+  nickname: v.optional(v.string()),
+  bio: v.optional(v.string()),
+  classRole: v.optional(v.string()),
+  role,
+});
 const mediaView = v.object({ _id: v.id("media"), storageId: v.id("_storage"), type: mediaType, size: v.number(), url: v.union(v.string(), v.null()) });
-const postView = v.object({ _id: v.id("posts"), _creationTime: v.number(), title: v.string(), body: v.string(), kind: postKind, status: postStatus, authorName: v.string(), authorImage: v.optional(v.string()), media: v.array(mediaView), youtubeUrl: v.optional(v.string()), eventAt: v.optional(v.number()), eventLocation: v.optional(v.string()), rejectionReason: v.optional(v.string()) });
+const postView = v.object({
+  _id: v.id("posts"),
+  _creationTime: v.number(),
+  title: v.string(),
+  body: v.string(),
+  kind: postKind,
+  status: postStatus,
+  authorName: v.string(),
+  authorImage: v.optional(v.string()),
+  isMine: v.boolean(),
+  media: v.array(mediaView),
+  youtubeUrl: v.optional(v.string()),
+  eventAt: v.optional(v.number()),
+  eventLocation: v.optional(v.string()),
+  rejectionReason: v.optional(v.string()),
+  reactionCounts: reactionCountsView,
+  myReaction: v.optional(reactionKind),
+  rsvpCount: v.number(),
+  myRsvp: v.boolean(),
+  rsvpNames: v.array(v.string()),
+});
 
 function isDangerousControlCode(code: number, allowWhitespaceControls: boolean): boolean {
   if (allowWhitespaceControls && (code === 0x09 || code === 0x0a || code === 0x0d)) {
@@ -236,7 +284,11 @@ async function ensureSettings(ctx: MutationCtx) {
   const id = await ctx.db.insert("settings", { key: "class", ...defaults, mediaBytes: 0, videoBytes: 0 });
   return (await ctx.db.get("settings", id))!;
 }
-async function viewPost(ctx: QueryCtx | MutationCtx, post: Doc<"posts">) {
+async function viewPost(
+  ctx: QueryCtx | MutationCtx,
+  post: Doc<"posts">,
+  viewerId: Id<"users"> | null = null,
+) {
   const author = await ctx.db.get("users", post.authorId);
   const authorImage = safeAvatarUrl(author?.image);
   const youtubeUrl = safeStoredYouTubeUrl(post.youtubeUrl);
@@ -253,6 +305,35 @@ async function viewPost(ctx: QueryCtx | MutationCtx, post: Doc<"posts">) {
       });
     }
   }
+  const reactionRows = await ctx.db
+    .query("reactions")
+    .withIndex("by_postId", q => q.eq("postId", post._id))
+    .take(200);
+  const reactionCounts = { heart: 0, haha: 0, fire: 0, memory: 0 };
+  let myReaction: Doc<"reactions">["kind"] | undefined;
+  for (const row of reactionRows) {
+    reactionCounts[row.kind] += 1;
+    if (viewerId && row.userId === viewerId) myReaction = row.kind;
+  }
+
+  let rsvpCount = 0;
+  let myRsvp = false;
+  const rsvpNames: string[] = [];
+  if (post.kind === "event") {
+    const rsvpRows = await ctx.db
+      .query("eventRsvps")
+      .withIndex("by_postId", q => q.eq("postId", post._id))
+      .take(100);
+    rsvpCount = rsvpRows.length;
+    for (const row of rsvpRows) {
+      if (viewerId && row.userId === viewerId) myRsvp = true;
+      if (rsvpNames.length < 8) {
+        const attendee = await ctx.db.get("users", row.userId);
+        rsvpNames.push(sanitizeDisplayName(attendee?.name, "Thành viên"));
+      }
+    }
+  }
+
   return {
     _id: post._id,
     _creationTime: post._creationTime,
@@ -262,11 +343,17 @@ async function viewPost(ctx: QueryCtx | MutationCtx, post: Doc<"posts">) {
     status: post.status,
     authorName: sanitizeDisplayName(author?.name, "Thành viên"),
     ...(authorImage ? { authorImage } : {}),
+    isMine: Boolean(viewerId && viewerId === post.authorId),
     media,
     ...(youtubeUrl ? { youtubeUrl } : {}),
     ...(post.eventAt !== undefined ? { eventAt: post.eventAt } : {}),
     ...(post.eventLocation ? { eventLocation: post.eventLocation } : {}),
     ...(post.status === "rejected" && post.rejectionReason ? { rejectionReason: post.rejectionReason } : {}),
+    reactionCounts,
+    ...(myReaction ? { myReaction } : {}),
+    rsvpCount,
+    myRsvp,
+    rsvpNames,
   };
 }
 const featuredMediaView = v.object({ _id: v.id("media"), url: v.string() });
@@ -301,7 +388,14 @@ export const getSettings = query({
     };
   },
 });
-export const getAuthStatus = query({ args: {}, returns: v.object({ googleConfigured: v.boolean() }), handler: async () => ({ googleConfigured: Boolean(env.AUTH_GOOGLE_CLIENT_ID && env.AUTH_GOOGLE_CLIENT_SECRET) }) });
+export const getAuthStatus = query({
+  args: {},
+  returns: v.object({ googleConfigured: v.boolean(), passwordEnabled: v.boolean() }),
+  handler: async () => ({
+    googleConfigured: Boolean(env.AUTH_GOOGLE_CLIENT_ID && env.AUTH_GOOGLE_CLIENT_SECRET),
+    passwordEnabled: true,
+  }),
+});
 export const me = query({
   args: {},
   returns: v.union(v.null(), userView),
@@ -313,6 +407,9 @@ export const me = query({
       _id: user._id,
       name: sanitizeDisplayName(user.name, "Thành viên"),
       ...(image ? { image } : {}),
+      ...(user.nickname ? { nickname: user.nickname } : {}),
+      ...(user.bio ? { bio: user.bio } : {}),
+      ...(user.classRole ? { classRole: user.classRole } : {}),
       role: user.role,
       membershipStatus: user.membershipStatus,
     };
@@ -322,10 +419,11 @@ export const listPosts = query({
   args: { kind: v.optional(postKind) },
   returns: v.array(postView),
   handler: async (ctx, args) => {
+    const viewer = await currentUser(ctx);
     const posts = args.kind
-      ? await ctx.db.query("posts").withIndex("by_status_and_kind", q => q.eq("status", "approved").eq("kind", args.kind!)).order("desc").take(30)
-      : await ctx.db.query("posts").withIndex("by_status", q => q.eq("status", "approved")).order("desc").take(30);
-    return await Promise.all(posts.map(post => viewPost(ctx, post)));
+      ? await ctx.db.query("posts").withIndex("by_status_and_kind", q => q.eq("status", "approved").eq("kind", args.kind!)).order("desc").take(50)
+      : await ctx.db.query("posts").withIndex("by_status", q => q.eq("status", "approved")).order("desc").take(50);
+    return await Promise.all(posts.map(post => viewPost(ctx, post, viewer?._id ?? null)));
   },
 });
 export const myPosts = query({
@@ -333,8 +431,8 @@ export const myPosts = query({
   returns: v.array(postView),
   handler: async ctx => {
     const user = await requireUser(ctx);
-    const posts = await ctx.db.query("posts").withIndex("by_authorId", q => q.eq("authorId", user._id)).order("desc").take(30);
-    return await Promise.all(posts.map(post => viewPost(ctx, post)));
+    const posts = await ctx.db.query("posts").withIndex("by_authorId", q => q.eq("authorId", user._id)).order("desc").take(50);
+    return await Promise.all(posts.map(post => viewPost(ctx, post, user._id)));
   },
 });
 export const requestMembership = mutation({
@@ -406,7 +504,7 @@ export const createPost = mutation({
       title,
       body,
       kind: args.kind,
-      status: "pending",
+      status: "approved",
       mediaIds,
       ...(youtubeUrl ? { youtubeUrl } : {}),
       ...(eventAt !== undefined ? { eventAt } : {}),
@@ -686,12 +784,257 @@ export const editPost = mutation({
       throw new ConvexError("Bạn không có quyền sửa bài viết này.");
     }
     await limiter.limit(ctx, "edits", { key: user._id, throws: true });
+    // Approved posts stay live on edit; posts hidden/rejected by admin require re-review unless edited by admin.
+    const nextStatus =
+      post.status === "rejected" && user.role !== "admin" ? "pending" : "approved";
     await ctx.db.patch("posts", post._id, {
       title: clean(args.title, 160, "Tiêu đề"),
       body: clean(args.body, 10000, "Nội dung", { multiline: true }),
-      status: "pending",
+      status: nextStatus,
       rejectionReason: undefined,
-      reviewedAt: undefined,
+      reviewedAt: nextStatus === "approved" ? Date.now() : undefined,
+    });
+    return null;
+  },
+});
+
+export const getClassStats = query({
+  args: {},
+  returns: v.object({
+    memberCount: v.number(),
+    postCount: v.number(),
+    albumCount: v.number(),
+    eventCount: v.number(),
+    nextEvent: v.union(
+      v.null(),
+      v.object({
+        _id: v.id("posts"),
+        title: v.string(),
+        eventAt: v.number(),
+        eventLocation: v.optional(v.string()),
+      }),
+    ),
+  }),
+  handler: async ctx => {
+    const members = await ctx.db.query("users").withIndex("by_role", q => q.eq("role", "member")).take(200);
+    const admins = await ctx.db.query("users").withIndex("by_role", q => q.eq("role", "admin")).take(50);
+    const approved = await ctx.db.query("posts").withIndex("by_status", q => q.eq("status", "approved")).take(200);
+    let albumCount = 0;
+    let eventCount = 0;
+    const now = Date.now();
+    let nextEvent: { _id: Id<"posts">; title: string; eventAt: number; eventLocation?: string } | null = null;
+    for (const p of approved) {
+      if (p.kind === "album") albumCount += 1;
+      if (p.kind === "event") {
+        eventCount += 1;
+        if (p.eventAt !== undefined && p.eventAt >= now) {
+          if (!nextEvent || p.eventAt < nextEvent.eventAt) {
+            nextEvent = {
+              _id: p._id,
+              title: p.title,
+              eventAt: p.eventAt,
+              ...(p.eventLocation ? { eventLocation: p.eventLocation } : {}),
+            };
+          }
+        }
+      }
+    }
+    return {
+      memberCount: members.length + admins.length,
+      postCount: approved.length,
+      albumCount,
+      eventCount,
+      nextEvent,
+    };
+  },
+});
+
+export const listMembers = query({
+  args: {},
+  returns: v.array(memberView),
+  handler: async ctx => {
+    const admins = await ctx.db.query("users").withIndex("by_role", q => q.eq("role", "admin")).take(50);
+    const members = await ctx.db.query("users").withIndex("by_role", q => q.eq("role", "member")).take(200);
+    const all = [...admins, ...members];
+    return all.map(u => {
+      const image = safeAvatarUrl(u.image);
+      return {
+        _id: u._id,
+        name: sanitizeDisplayName(u.name, "Thành viên"),
+        ...(image ? { image } : {}),
+        ...(u.nickname ? { nickname: u.nickname } : {}),
+        ...(u.bio ? { bio: u.bio } : {}),
+        ...(u.classRole ? { classRole: u.classRole } : {}),
+        role: u.role,
+      };
+    });
+  },
+});
+
+export const updateProfile = mutation({
+  args: {
+    name: v.string(),
+    nickname: v.optional(v.string()),
+    bio: v.optional(v.string()),
+    classRole: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    await limiter.limit(ctx, "profile", { key: user._id, throws: true });
+    const name = clean(args.name, 80, "Tên hiển thị");
+    const nickname = cleanOptional(args.nickname, 40, "Biệt danh");
+    const bio = cleanOptional(args.bio, 240, "Châm ngôn / giới thiệu", { multiline: true });
+    const classRole = cleanOptional(args.classRole, 60, "Tổ / vai trò trong lớp");
+
+    // Also check if this account's verified username matches ADMIN_USERNAME (e.g. right after sign-up).
+    let promoteAdmin = false;
+    if (user.role !== "admin") {
+      try {
+        const username = await ctx.runQuery(components.authUsername.public.getUsername, {
+          userId: user._id,
+        });
+        if (isConfiguredAdminUsername(username, env.ADMIN_USERNAME)) {
+          promoteAdmin = true;
+        }
+      } catch {
+        // Ignore if username component is not registered in isolated unit tests.
+      }
+    }
+
+    await ctx.db.patch("users", user._id, {
+      name,
+      nickname,
+      bio,
+      classRole,
+      ...(promoteAdmin ? { role: "admin" as const, membershipStatus: "approved" as const } : {}),
+    });
+    return null;
+  },
+});
+
+export const toggleReaction = mutation({
+  args: { postId: v.id("posts"), kind: reactionKind },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const post = await ctx.db.get("posts", args.postId);
+    if (!post || post.status !== "approved") {
+      throw new ConvexError("Bài viết chưa được công khai.");
+    }
+    await limiter.limit(ctx, "reactions", { key: user._id, throws: true });
+    const existing = await ctx.db
+      .query("reactions")
+      .withIndex("by_post_and_user", q => q.eq("postId", args.postId).eq("userId", user._id))
+      .unique();
+    if (existing) {
+      if (existing.kind === args.kind) {
+        await ctx.db.delete("reactions", existing._id);
+      } else {
+        await ctx.db.patch("reactions", existing._id, { kind: args.kind });
+      }
+    } else {
+      await ctx.db.insert("reactions", { postId: args.postId, userId: user._id, kind: args.kind });
+    }
+    return null;
+  },
+});
+
+export const toggleEventRsvp = mutation({
+  args: { postId: v.id("posts") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const post = await ctx.db.get("posts", args.postId);
+    if (!post || post.status !== "approved" || post.kind !== "event") {
+      throw new ConvexError("Sự kiện không tồn tại hoặc chưa công khai.");
+    }
+    await limiter.limit(ctx, "rsvps", { key: user._id, throws: true });
+    const existing = await ctx.db
+      .query("eventRsvps")
+      .withIndex("by_post_and_user", q => q.eq("postId", args.postId).eq("userId", user._id))
+      .unique();
+    if (existing) {
+      await ctx.db.delete("eventRsvps", existing._id);
+      return false;
+    }
+    await ctx.db.insert("eventRsvps", { postId: args.postId, userId: user._id });
+    return true;
+  },
+});
+
+export const deletePost = mutation({
+  args: { postId: v.id("posts") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireMember(ctx);
+    const post = await ctx.db.get("posts", args.postId);
+    if (!post || (post.authorId !== user._id && user.role !== "admin")) {
+      throw new ConvexError("Bạn không có quyền xóa bài viết này.");
+    }
+    const comments = await ctx.db.query("comments").withIndex("by_postId", q => q.eq("postId", post._id)).take(200);
+    for (const c of comments) await ctx.db.delete("comments", c._id);
+    const reactions = await ctx.db.query("reactions").withIndex("by_postId", q => q.eq("postId", post._id)).take(200);
+    for (const r of reactions) await ctx.db.delete("reactions", r._id);
+    const rsvps = await ctx.db.query("eventRsvps").withIndex("by_postId", q => q.eq("postId", post._id)).take(200);
+    for (const r of rsvps) await ctx.db.delete("eventRsvps", r._id);
+
+    const settings = await settingsDoc(ctx);
+    const featuredIds = new Set(settings?.featuredMediaIds ?? []);
+    let freedBytes = 0;
+    let freedVideoBytes = 0;
+    for (const mediaId of post.mediaIds) {
+      const item = await ctx.db.get("media", mediaId);
+      if (!item || item.postId !== post._id) continue;
+      if (featuredIds.has(item._id)) {
+        await ctx.db.patch("media", item._id, { postId: undefined });
+      } else {
+        await ctx.storage.delete(item.storageId);
+        freedBytes += item.size;
+        if (item.type === "video") freedVideoBytes += item.size;
+        await ctx.db.delete("media", item._id);
+      }
+    }
+    if (settings && (freedBytes > 0 || freedVideoBytes > 0)) {
+      await ctx.db.patch("settings", settings._id, {
+        mediaBytes: Math.max(0, settings.mediaBytes - freedBytes),
+        videoBytes: Math.max(0, settings.videoBytes - freedVideoBytes),
+      });
+    }
+    await ctx.db.delete("posts", post._id);
+    return null;
+  },
+});
+
+export const hidePost = mutation({
+  args: { postId: v.id("posts"), reason: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const post = await ctx.db.get("posts", args.postId);
+    if (!post) throw new ConvexError("Không tìm thấy bài viết.");
+    const reason = clean(args.reason, 500, "Lý do ẩn bài", { multiline: true });
+    await ctx.db.patch("posts", post._id, {
+      status: "rejected",
+      rejectionReason: reason,
+      reviewedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+export const revokeMembership = mutation({
+  args: { userId: v.id("users") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const target = await ctx.db.get("users", args.userId);
+    if (!target || target.role !== "member") {
+      throw new ConvexError("Chỉ có thể thu hồi quyền của thành viên thường.");
+    }
+    await ctx.db.patch("users", target._id, {
+      role: "visitor",
+      membershipStatus: "none",
     });
     return null;
   },

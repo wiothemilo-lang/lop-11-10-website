@@ -195,6 +195,48 @@ export const sampleData = internalMutation({
   handler: async ctx => await seedSampleData(ctx),
 });
 
+/**
+ * Clears seeded/test data from all forum & engagement tables and storage.
+ * Internal-only so it can only be invoked via Convex CLI (`npx convex run seed:clearSampleData`).
+ */
+export const clearSampleData = internalMutation({
+  args: {},
+  returns: v.object({ deletedDocs: v.number(), deletedFiles: v.number() }),
+  handler: async ctx => {
+    let deletedDocs = 0;
+    const tables = [
+      "comments",
+      "reactions",
+      "eventRsvps",
+      "membershipRequests",
+      "confessionHearts",
+      "confessions",
+      "pollVotes",
+      "polls",
+      "exams",
+      "studySchedule",
+      "media",
+      "posts",
+      "settings",
+      "users",
+    ] as const;
+    for (const table of tables) {
+      const rows = await ctx.db.query(table).collect();
+      for (const row of rows) {
+        await ctx.db.delete(table, row._id);
+        deletedDocs += 1;
+      }
+    }
+    let deletedFiles = 0;
+    const files = await ctx.db.system.query("_storage").collect();
+    for (const file of files) {
+      await ctx.storage.delete(file._id);
+      deletedFiles += 1;
+    }
+    return { deletedDocs, deletedFiles };
+  },
+});
+
 async function hasAnyData(ctx: MutationCtx): Promise<boolean> {
   for (const table of ["users", "posts", "media", "comments", "reactions", "eventRsvps", "membershipRequests", "settings"] as const) {
     const row = await ctx.db.query(table).first();

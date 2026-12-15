@@ -12,6 +12,8 @@ import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
 import type * as files from "../files.js";
 import type * as forum from "../forum.js";
+import type * as seed from "../seed.js";
+import type * as seedImages from "../seedImages.js";
 import type * as users from "../users.js";
 
 import type {
@@ -25,6 +27,8 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   files: typeof files;
   forum: typeof forum;
+  seed: typeof seed;
+  seedImages: typeof seedImages;
   users: typeof users;
 }>;
 

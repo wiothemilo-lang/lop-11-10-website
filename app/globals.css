@@ -4671,3 +4671,297 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   Landing Page Craft Upgrades (BlurFade, Shimmer CTA, Spotlight Bento Grid)
+   ========================================================================== */
+
+/* Top viewport scroll progress hairline */
+.landing-scroll-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60;
+  pointer-events: none;
+  background: rgba(242, 239, 233, 0.06);
+}
+
+.landing-scroll-bar span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #c89b5b 0%, #f2efe9 60%, #98b2e6 100%);
+  transition: transform 0.08s linear;
+}
+
+/* Magic UI BlurFade staggered entrance */
+@keyframes blurRevealIn {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.blur-reveal {
+  animation: blurRevealIn 0.8s var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Literary italic luminous highlight in hero H1 */
+.landing-title-accent {
+  font-style: italic;
+  font-weight: 400;
+  background: linear-gradient(120deg, #f6efe2 15%, #dfb577 65%, #f5f2eb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Magic UI ShimmerButton sweep on primary CTA */
+.btn-noir-primary.is-shimmer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-noir-primary.is-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -35%;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  transform: skewX(-24deg);
+  animation: ctaShimmer 4.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ctaShimmer {
+  0%,
+  58% {
+    transform: translateX(-160%) skewX(-24deg);
+  }
+  100% {
+    transform: translateX(460%) skewX(-24deg);
+  }
+}
+
+/* Interactive Spotlight Bento Section */
+.landing-bento-section {
+  padding: 96px 0 72px;
+  position: relative;
+}
+
+.landing-bento-head {
+  max-width: 640px;
+  margin-bottom: 36px;
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
+}
+
+.landing-bento-section.is-visible .landing-bento-head {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.landing-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--noir-accent);
+  background: rgba(200, 155, 91, 0.12);
+  border: 1px solid rgba(200, 155, 91, 0.28);
+  margin-bottom: 14px;
+}
+
+.landing-bento-head h2 {
+  margin: 0;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: clamp(28px, 3.8vw, 44px);
+  font-weight: 400;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  color: var(--noir-ink);
+}
+
+.landing-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.spotlight-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 1px;
+  border-radius: 20px;
+  background: rgba(242, 239, 233, 0.08);
+  overflow: hidden;
+  --mx: 50%;
+  --my: 50%;
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition:
+    opacity 0.7s var(--ease-out),
+    transform 0.55s var(--ease-out),
+    box-shadow 0.3s var(--ease-out);
+}
+
+.landing-bento-section.is-visible .spotlight-card {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.landing-bento-section.is-visible .spotlight-card:nth-child(2) {
+  transition-delay: 80ms;
+}
+.landing-bento-section.is-visible .spotlight-card:nth-child(3) {
+  transition-delay: 150ms;
+}
+.landing-bento-section.is-visible .spotlight-card:nth-child(4) {
+  transition-delay: 220ms;
+}
+
+.spotlight-card.bento-wide {
+  grid-column: span 2;
+}
+
+.spotlight-card-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--mx) var(--my),
+    rgba(200, 155, 91, 0.55),
+    rgba(130, 158, 218, 0.25) 45%,
+    transparent 72%
+  );
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.spotlight-card:hover .spotlight-card-glow,
+.spotlight-card:focus-visible .spotlight-card-glow {
+  opacity: 1;
+}
+
+.spotlight-card-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 24px 26px;
+  border-radius: 19px;
+  background: linear-gradient(
+    160deg,
+    rgba(20, 23, 30, 0.92) 0%,
+    rgba(13, 15, 20, 0.96) 100%
+  );
+  backdrop-filter: blur(12px);
+}
+
+.spotlight-card:hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
+}
+
+.bento-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bento-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(200, 155, 91, 0.13);
+  border: 1px solid rgba(200, 155, 91, 0.26);
+  color: var(--noir-accent);
+}
+
+.bento-arrow {
+  color: var(--noir-muted);
+  transition: transform 0.25s var(--ease-out), color 0.25s;
+}
+
+.spotlight-card:hover .bento-arrow {
+  color: var(--noir-ink);
+  transform: translate(3px, -3px);
+}
+
+.spotlight-card h3 {
+  margin: 4px 0 0;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--noir-ink);
+  line-height: 1.25;
+}
+
+.spotlight-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--noir-muted);
+}
+
+.bento-tag {
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(200, 155, 91, 0.88);
+  letter-spacing: 0.02em;
+}
+
+@media (max-width: 900px) {
+  .landing-bento-grid {
+    grid-template-columns: 1fr;
+  }
+  .spotlight-card.bento-wide {
+    grid-column: span 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blur-reveal,
+  .btn-noir-primary.is-shimmer::after {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+  .landing-bento-head,
+  .spotlight-card {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

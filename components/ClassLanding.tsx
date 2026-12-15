@@ -1,11 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, CalendarDays, Pause, Play } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  BookOpenCheck,
+  CalendarDays,
+  HeartHandshake,
+  Images,
+  Pause,
+  Play,
+  Sparkles,
+} from "lucide-react";
 import { ClassLogo } from "@/components/ClassLogo";
 import { DynamicBackground } from "@/components/DynamicBackground";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { Lightbox } from "@/components/Lightbox";
+import { SpotlightCard } from "@/components/SpotlightCard";
 import { safeMediaUrl } from "@/lib/security";
 
 export interface LandingPhoto {
@@ -57,6 +70,26 @@ const formatEventShort = (n: number) =>
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(n);
 
+function NumberTicker({ value }: { value: number }) {
+  const [display, setDisplay] = useState(value);
+  useEffect(() => {
+    if (value <= 0) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const duration = 900;
+    const start = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(value * eased));
+      if (progress < 1) raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{value <= 0 ? 0 : display}</>;
+}
+
 interface ClassLandingProps {
   className: string;
   schoolName: string;
@@ -67,7 +100,9 @@ interface ClassLandingProps {
   stats?: ClassStatsSummary;
   userName?: string;
   userImage?: string;
-  onEnterForum: (initialTab?: "all" | "album" | "event" | "members") => void;
+  onEnterForum: (
+    initialTab?: "all" | "album" | "event" | "members" | "study" | "confessions" | "polls",
+  ) => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -114,11 +149,30 @@ export function ClassLanding({
   const frameRefs = useRef<Array<HTMLElement | null>>([]);
 
   const [scrolledHeader, setScrolledHeader] = useState(false);
+  const [pageScrollPct, setPageScrollPct] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [reelPaused, setReelPaused] = useState(false);
   const [heroOffscreen, setHeroOffscreen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const bentoRef = useRef<HTMLElement>(null);
+  const [bentoVisible, setBentoVisible] = useState(false);
+
+  useEffect(() => {
+    const bento = bentoRef.current;
+    if (!bento || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setBentoVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.14 },
+    );
+    observer.observe(bento);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -138,6 +192,9 @@ export function ClassLanding({
       rafId = 0;
       const scrollY = window.scrollY;
       setScrolledHeader(scrollY > 40);
+      const docMax = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const nextPagePct = Math.min(100, Math.max(0, Math.round((scrollY / docMax) * 100)));
+      setPageScrollPct(prev => (prev === nextPagePct ? prev : nextPagePct));
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -219,6 +276,9 @@ export function ClassLanding({
 
   return (
     <div className="landing-shell" data-theme="dark">
+      <div className="landing-scroll-bar" aria-hidden="true">
+        <span style={{ transform: `scaleX(${pageScrollPct / 100})` }} />
+      </div>
       <DynamicBackground variant="landing" theme="dark" />
       <header className={`landing-header ${scrolledHeader ? "is-scrolled" : ""}`}>
         <div className="landing-header-inner">
@@ -238,11 +298,14 @@ export function ClassLanding({
             <button type="button" className="landing-nav-link" onClick={() => onEnterForum("all")}>
               Bảng tin
             </button>
+            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("study")}>
+              Học tập
+            </button>
+            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("confessions")}>
+              Lưu bút
+            </button>
             <button type="button" className="landing-nav-link" onClick={() => onEnterForum("album")}>
               Album
-            </button>
-            <button type="button" className="landing-nav-link" onClick={() => onEnterForum("event")}>
-              Timeline
             </button>
             <button type="button" className="landing-nav-link" onClick={() => onEnterForum("members")}>
               Thành viên
@@ -263,22 +326,29 @@ export function ClassLanding({
           <div className="landing-wrap landing-hero-stack">
             <div className="landing-hero-grid">
               <div ref={heroCopyRef} className="landing-hero-copy">
-                <div className="landing-hero-crest">
+                <div className="landing-hero-crest blur-reveal" style={{ ["--d" as string]: "0ms" }}>
                   <ClassLogo size="md" alt={`Biểu trưng lớp ${className}`} />
                   <div className="landing-hero-crest-meta">
                     <strong>Biểu trưng lớp {className}</strong>
                     <span>{schoolName} • {cohort}</span>
                   </div>
                 </div>
-                <h1 className="landing-title">
-                  Chuyện lớp {className}, kể ở đây.
+                <h1 className="landing-title blur-reveal" style={{ ["--d" as string]: "90ms" }}>
+                  Chuyện lớp {className},{" "}
+                  <span className="landing-title-accent">kể ở đây.</span>
                 </h1>
-                <p className="landing-intro">{introText}</p>
-                <p className="landing-meta">
+                <p className="landing-intro blur-reveal" style={{ ["--d" as string]: "180ms" }}>
+                  {introText}
+                </p>
+                <p className="landing-meta blur-reveal" style={{ ["--d" as string]: "240ms" }}>
                   {schoolName} — Niên khóa {cohort}
                 </p>
-                <div className="landing-hero-actions">
-                  <button type="button" className="btn-noir-primary" onClick={() => onEnterForum("all")}>
+                <div className="landing-hero-actions blur-reveal" style={{ ["--d" as string]: "300ms" }}>
+                  <button
+                    type="button"
+                    className="btn-noir-primary is-shimmer"
+                    onClick={() => onEnterForum("all")}
+                  >
                     <span>Vào không gian lớp</span>
                     <ArrowRight size={17} strokeWidth={1.8} />
                   </button>
@@ -340,17 +410,17 @@ export function ClassLanding({
             </div>
 
             {stats && (
-              <div className="landing-pulse-strip">
+              <div className="landing-pulse-strip blur-reveal" style={{ ["--d" as string]: "380ms" }}>
                 <button type="button" className="pulse-item" onClick={() => onEnterForum("members")}>
-                  <strong>{stats.memberCount}</strong>
+                  <strong><NumberTicker value={stats.memberCount} /></strong>
                   <span>Thành viên lớp</span>
                 </button>
                 <button type="button" className="pulse-item" onClick={() => onEnterForum("all")}>
-                  <strong>{stats.postCount}</strong>
+                  <strong><NumberTicker value={stats.postCount} /></strong>
                   <span>Câu chuyện</span>
                 </button>
                 <button type="button" className="pulse-item" onClick={() => onEnterForum("album")}>
-                  <strong>{stats.albumCount}</strong>
+                  <strong><NumberTicker value={stats.albumCount} /></strong>
                   <span>Album ảnh</span>
                 </button>
                 {stats.nextEvent ? (
@@ -427,6 +497,85 @@ export function ClassLanding({
                 <span>Mở toàn bộ album và bảng tin</span>
                 <ArrowRight size={15} strokeWidth={1.8} />
               </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          ref={bentoRef}
+          className={`landing-bento-section ${bentoVisible ? "is-visible" : ""}`}
+        >
+          <div className="landing-wrap">
+            <div className="landing-bento-head">
+              <span className="landing-eyebrow">
+                <Sparkles size={13} />
+                <span>Không gian sống của {className}</span>
+              </span>
+              <h2>Mỗi ngày đến lớp đều có điều để mở ra xem.</h2>
+            </div>
+
+            <div className="landing-bento-grid">
+              <SpotlightCard
+                className="bento-wide"
+                onClick={() => onEnterForum("study")}
+              >
+                <div className="bento-card-top">
+                  <span className="bento-icon">
+                    <BookOpenCheck size={19} strokeWidth={1.75} />
+                  </span>
+                  <ArrowUpRight size={17} className="bento-arrow" />
+                </div>
+                <h3>Học tập &amp; Lịch lớp hằng ngày</h3>
+                <p>
+                  Xem nhanh thời khóa biểu Thứ 2 – Thứ 7 tự highlight hôm nay, tổ trực nhật và đếm ngược ngày thi sắp tới.
+                </p>
+                <span className="bento-tag">Cập nhật theo giờ Việt Nam</span>
+              </SpotlightCard>
+
+              <SpotlightCard onClick={() => onEnterForum("confessions")}>
+                <div className="bento-card-top">
+                  <span className="bento-icon">
+                    <HeartHandshake size={19} strokeWidth={1.75} />
+                  </span>
+                  <ArrowUpRight size={17} className="bento-arrow" />
+                </div>
+                <h3>Lưu bút ẩn danh</h3>
+                <p>
+                  Nhắn lời cảm ơn, kỷ niệm hay tâm sự khó nói — ẩn danh an toàn và có kiểm duyệt trước khi lên tường.
+                </p>
+                <span className="bento-tag">Cảm ơn · Kỷ niệm · Tỏ tình</span>
+              </SpotlightCard>
+
+              <SpotlightCard onClick={() => onEnterForum("polls")}>
+                <div className="bento-card-top">
+                  <span className="bento-icon">
+                    <BarChart3 size={19} strokeWidth={1.75} />
+                  </span>
+                  <ArrowUpRight size={17} className="bento-arrow" />
+                </div>
+                <h3>Bình chọn nhanh real-time</h3>
+                <p>
+                  Chốt mẫu áo lớp, lịch chụp kỷ yếu hay địa điểm đi chơi với biểu đồ % nhảy tức thì.
+                </p>
+                <span className="bento-tag">Vote ẩn danh · 1 hoặc nhiều chọn</span>
+              </SpotlightCard>
+
+              <SpotlightCard
+                className="bento-wide"
+                onClick={() => onEnterForum("album")}
+              >
+                <div className="bento-card-top">
+                  <span className="bento-icon">
+                    <Images size={19} strokeWidth={1.75} />
+                  </span>
+                  <ArrowUpRight size={17} className="bento-arrow" />
+                </div>
+                <h3>Album ảnh &amp; Dòng thời gian {cohort}</h3>
+                <p>
+                  Lưu giữ từng khung hình, buổi ngoại khóa, cột mốc đáng nhớ và hồ sơ sổ mặt của từng thành viên {className}.
+                </p>
+                <span className="bento-tag">Lightbox độ phân giải cao</span>
+              </SpotlightCard>
             </div>
           </div>
         </section>

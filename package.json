@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev --webpack",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && next build --webpack",
+    "test": "vitest run",
+    "check-env": "node scripts/check-env.mjs",
+    "build": "npm run check-env && npm run typecheck && next build --webpack",
     "start": "next start",
     "lint": "eslint ."
   },

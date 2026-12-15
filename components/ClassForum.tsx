@@ -11,6 +11,7 @@ import { ClassLogo } from "@/components/ClassLogo";
 import { DynamicBackground } from "@/components/DynamicBackground";
 import { Lightbox, type LightboxItem } from "@/components/Lightbox";
 import { MembersDirectory } from "@/components/MembersDirectory";
+import { SectionBoundary } from "@/components/SectionBoundary";
 import { TimelineEvents } from "@/components/TimelineEvents";
 import {
   classifyAllowedUploadMime,
@@ -481,29 +482,35 @@ export default function ClassForum({
               </div>
 
               {tab === "admin" && me?.role === "admin" ? (
-                <Admin
-                  settings={
-                    settings ?? {
-                      className,
-                      schoolName: school,
-                      cohort,
-                      introText,
-                      featuredMedia,
+                <SectionBoundary name="Quản trị lớp">
+                  <Admin
+                    settings={
+                      settings ?? {
+                        className,
+                        schoolName: school,
+                        cohort,
+                        introText,
+                        featuredMedia,
+                      }
                     }
-                  }
-                  notify={setNotice}
-                />
+                    notify={setNotice}
+                  />
+                </SectionBoundary>
               ) : tab === "members" ? (
-                <MembersDirectory me={me ?? null} notify={setNotice} />
+                <SectionBoundary name="Thành viên lớp">
+                  <MembersDirectory me={me ?? null} notify={setNotice} />
+                </SectionBoundary>
               ) : tab === "event" ? (
-                <TimelineEvents
-                  allPosts={allPosts}
-                  meSignedIn={!!me}
-                  onOpenPost={id => setSelectedId(id)}
-                  notify={setNotice}
-                />
+                <SectionBoundary name="Sự kiện & Timeline">
+                  <TimelineEvents
+                    allPosts={allPosts}
+                    meSignedIn={!!me}
+                    onOpenPost={id => setSelectedId(id)}
+                    notify={setNotice}
+                  />
+                </SectionBoundary>
               ) : (
-                <>
+                <SectionBoundary key={tab} name={tab === "album" ? "Album lớp" : "Bảng tin"}>
                   <div className="feed-tools">
                     <div className="feed-tabs">
                       <button
@@ -602,7 +609,7 @@ export default function ClassForum({
                       ))}
                     </div>
                   )}
-                </>
+                </SectionBoundary>
               )}
             </section>
           </div>
@@ -735,7 +742,11 @@ export default function ClassForum({
         </div>
       )}
 
-      {composer && <Composer close={() => setComposer(false)} notify={setNotice} />}
+      {composer && (
+        <SectionBoundary name="Soạn bài">
+          <Composer close={() => setComposer(false)} notify={setNotice} />
+        </SectionBoundary>
+      )}
       {selected && (
         <PostDetail
           post={selected}

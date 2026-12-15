@@ -8,6 +8,7 @@ import { api } from "@/convex/_generated/api";
 import { GoogleAccount } from "@/components/GoogleAccount";
 import { ClassLanding } from "@/components/ClassLanding";
 import { ClassLogo } from "@/components/ClassLogo";
+import { DragonLoader } from "@/components/DragonLoader";
 import { DynamicBackground } from "@/components/DynamicBackground";
 import { Lightbox, type LightboxItem } from "@/components/Lightbox";
 import { MembersDirectory } from "@/components/MembersDirectory";
@@ -295,24 +296,6 @@ export default function ClassForum({
     }
   }
 
-  if (view === "landing") {
-    return (
-      <ClassLanding
-        className={className}
-        schoolName={school}
-        cohort={cohort}
-        introText={introText}
-        featuredMedia={featuredMedia}
-        settingsLoaded={settings !== undefined}
-        stats={stats}
-        userName={me?.name}
-        userImage={me?.image}
-        onEnterForum={enterForum}
-        onNotify={setNotice}
-      />
-    );
-  }
-
   const upcomingEvents = (allPosts ?? [])
     .filter(e => e.kind === "event" && (e.eventAt ?? 0) >= now)
     .sort((a, b) => (a.eventAt ?? 0) - (b.eventAt ?? 0));
@@ -331,8 +314,27 @@ export default function ClassForum({
         )
       : [];
 
+  const activeTheme: ThemeMode = view === "landing" ? "dark" : theme;
+
   return (
-    <div className="app-shell" data-theme={theme}>
+    <div className="site-root" data-theme={activeTheme}>
+      <DragonLoader classNameLabel={className} schoolName={school} theme={activeTheme} />
+      {view === "landing" ? (
+        <ClassLanding
+          className={className}
+          schoolName={school}
+          cohort={cohort}
+          introText={introText}
+          featuredMedia={featuredMedia}
+          settingsLoaded={settings !== undefined}
+          stats={stats}
+          userName={me?.name}
+          userImage={me?.image}
+          onEnterForum={enterForum}
+          onNotify={setNotice}
+        />
+      ) : (
+        <div className="app-shell" data-theme={theme}>
       <DynamicBackground variant="forum" theme={theme} />
       <a href="#main" className="skip-link">
         Đến nội dung chính
@@ -837,6 +839,8 @@ export default function ClassForum({
           }
           onClose={() => setLightboxState(null)}
         />
+      )}
+        </div>
       )}
     </div>
   );

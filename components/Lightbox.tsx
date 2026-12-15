@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { safeMediaUrl } from "@/lib/security";
 
@@ -26,7 +26,6 @@ export function Lightbox({ items, index, onChangeIndex, onClose }: LightboxProps
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight" && count > 1) onChangeIndex((safeIndex + 1) % count);
       if (e.key === "ArrowLeft" && count > 1) onChangeIndex((safeIndex - 1 + count) % count);
     };
@@ -37,16 +36,29 @@ export function Lightbox({ items, index, onChangeIndex, onClose }: LightboxProps
       window.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = prevOverflow;
     };
-  }, [count, safeIndex, onChangeIndex, onClose]);
+  }, [count, safeIndex, onChangeIndex]);
+
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, [current, src]);
 
   if (!current || !src) return null;
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       className="lightbox-backdrop"
-      role="dialog"
-      aria-modal="true"
       aria-label={current.title ?? current.alt}
+      onCancel={e => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -88,6 +100,6 @@ export function Lightbox({ items, index, onChangeIndex, onClose }: LightboxProps
           </button>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

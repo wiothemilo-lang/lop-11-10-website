@@ -24,6 +24,28 @@ If you're reading this README on GitHub and want to use this template, run:
 npm create convex@latest -- -t nextjs-shadcn
 ```
 
+## Environment variables
+
+Before the build works, set your environment variables:
+
+1. Copy the template: `cp .env.example .env.local`
+2. Fill in `NEXT_PUBLIC_CONVEX_URL` with your Convex deployment URL. If you run `npx convex dev`, Convex writes this line for you.
+3. Set the Convex auth variables in the Convex dashboard: open your deployment, then **Settings → Environment Variables**. Add `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`, and optionally `SITE_URL`, `ADMIN_EMAIL`, `ADMIN_USERNAME`.
+
+`.env.example` lists every variable with a short note. `.env.local` is git-ignored. Never commit real keys.
+
+## Protect `main` with CI
+
+The workflow in `.github/workflows/ci.yml` runs typecheck, lint and tests on every push and pull request. To stop a failing change from reaching `main`, turn on branch protection:
+
+1. Open the repo on GitHub, then **Settings → Branches → Add branch protection rule**.
+2. Set **Branch name pattern** to `main`.
+3. Turn on **Require status checks to pass before merging**.
+4. Search for the check named **Typecheck, lint, test** and select it.
+5. Save.
+
+The check name appears in the list only after the workflow has run at least once. Push a commit first if the list is empty.
+
 ## Learn more
 
 To learn more about developing your project with Convex, check out:

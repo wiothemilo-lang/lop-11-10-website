@@ -1138,6 +1138,13 @@ function PostDetail({
               className="text-button is-danger"
               disabled={busy}
               onClick={async () => {
+                if (
+                  !window.confirm(
+                    "Xóa bài viết này? Bình luận, cảm xúc và ảnh đi kèm sẽ bị xóa và không lấy lại được.",
+                  )
+                ) {
+                  return;
+                }
                 setBusy(true);
                 try {
                   await deletePost({ postId: post._id });
@@ -1361,6 +1368,9 @@ function PostDetail({
                       type="button"
                       className="text-button"
                       onClick={async () => {
+                        if (!window.confirm("Xóa bình luận này? Bình luận sẽ bị xóa và không lấy lại được.")) {
+                          return;
+                        }
                         try {
                           await remove({ commentId: c._id });
                           notify("Đã xóa bình luận.");

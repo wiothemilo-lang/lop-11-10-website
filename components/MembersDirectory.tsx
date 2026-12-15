@@ -210,6 +210,13 @@ export function MembersDirectory({ me, notify }: MembersDirectoryProps) {
                       className="text-button is-danger"
                       disabled={busy}
                       onClick={async () => {
+                        if (
+                          !window.confirm(
+                            `Thu hồi quyền thành viên của ${member.name}? Người này sẽ trở thành khách và không đăng bài được nữa.`,
+                          )
+                        ) {
+                          return;
+                        }
                         setBusy(true);
                         try {
                           await revokeMembership({ userId: member._id });

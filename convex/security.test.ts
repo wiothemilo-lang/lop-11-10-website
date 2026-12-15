@@ -440,16 +440,58 @@ describe("3. XSS & YouTube URL spoofing defense", () => {
       ).rejects.toThrow();
     }
 
-    await member.mutation(api.forum.createPost, {
-      title: `<script>alert(1)</script><img src=x onerror=alert(1)>`,
-      body: `<svg onload=alert(1)>`,
+    // Markup and script links in user text are refused on the server.
+    await expect(
+      member.mutation(api.forum.createPost, {
+        title: `<script>alert(1)</script><img src=x onerror=alert(1)>`,
+        body: "Nội dung",
+        kind: "post",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      member.mutation(api.forum.createPost, {
+        title: "Bài thử",
+        body: `<svg onload=alert(1)>`,
+        kind: "post",
+      }),
+    ).rejects.toThrow();
+
+    const postId = await member.mutation(api.forum.createPost, {
+      title: "Video hợp lệ",
+      body: "a < b và 1 < 2 là phép so sánh bình thường",
       kind: "post",
       youtubeUrl: "HTTPS://WWW.YOUTUBE.COM:443/watch?v=dQw4w9WgXcQ",
     });
+    await expect(
+      member.mutation(api.forum.comment, { postId, body: "<iframe src=x>" }),
+    ).rejects.toThrow();
 
     const [post] = await t.query(api.forum.listPosts, {});
     expect(post.youtubeUrl).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-    expect(post.title).toBe(`<script>alert(1)</script><img src=x onerror=alert(1)>`);
+    expect(post.title).toBe("Video hợp lệ");
+  });
+
+  it("strips invisible characters and rejects content that is only invisible", async () => {
+    const t = setup();
+    const ids = await seedActors(t);
+    const member = t.withIdentity({ subject: ids.memberA });
+
+    await expect(
+      member.mutation(api.forum.createPost, {
+        title: "\u200B\u200B\uFEFF",
+        body: "Nội dung",
+        kind: "post",
+      }),
+    ).rejects.toThrow();
+
+    const postId = await member.mutation(api.forum.createPost, {
+      title: "B\u200Biết \uFEFFnói",
+      body: "Nội dung bình thường",
+      kind: "post",
+    });
+    const [post] = await t.query(api.forum.listPosts, {});
+    expect(post._id).toBe(postId);
+    expect(post.title).toBe("Biết nói");
   });
 
   it("strips unsafe legacy/tampered URLs on the read path (defense-in-depth)", async () => {

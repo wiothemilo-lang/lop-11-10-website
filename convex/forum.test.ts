@@ -111,4 +111,33 @@ describe("class forum authorization and moderation", () => {
     await expect(admin.mutation(api.forum.createPost, { title: "Không sở hữu", body: "Nội dung", kind: "album", mediaIds: [mediaId] })).rejects.toThrow();
     await expect(member.mutation(api.forum.registerUpload, { storageId: file, type: "image" })).rejects.toThrow();
   });
+  it("frees storage files and counters when a post is deleted, but keeps featured photos", async () => {
+    const t = setup(), ids = await users(t);
+    const member = t.withIdentity({ subject: ids.member }), admin = t.withIdentity({ subject: ids.admin });
+    const postFile = await t.run(ctx => ctx.storage.store(new Blob(["post photo"], { type: "image/png" })));
+    const featuredFile = await t.run(ctx => ctx.storage.store(new Blob(["featured photo"], { type: "image/png" })));
+    const postMedia = await member.mutation(api.forum.registerUpload, { storageId: postFile, type: "image" });
+    const featuredMedia = await admin.mutation(api.forum.registerUpload, { storageId: featuredFile, type: "image" });
+    await admin.mutation(api.forum.updateSettings, {
+      className: "11/10",
+      schoolName: "THPT Huỳnh Ngọc Huệ",
+      cohort: "2025–2028",
+      featuredMediaIds: [featuredMedia],
+    });
+    const postId = await member.mutation(api.forum.createPost, {
+      title: "Có ảnh",
+      body: "Nội dung",
+      kind: "album",
+      mediaIds: [postMedia],
+    });
+    await member.mutation(api.forum.deletePost, { postId });
+
+    expect(await t.run(ctx => ctx.db.system.get("_storage", postFile))).toBeNull();
+    expect(await t.run(ctx => ctx.db.get("media", postMedia))).toBeNull();
+    expect(await t.run(ctx => ctx.db.system.get("_storage", featuredFile))).not.toBeNull();
+    const settings = await t.run(ctx =>
+      ctx.db.query("settings").withIndex("by_key", q => q.eq("key", "class")).unique(),
+    );
+    expect(settings?.mediaBytes).toBe("featured photo".length);
+  });
 });

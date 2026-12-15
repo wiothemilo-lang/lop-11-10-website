@@ -24,6 +24,10 @@ If you're reading this README on GitHub and want to use this template, run:
 npm create convex@latest -- -t nextjs-shadcn
 ```
 
+## Hướng dẫn quản trị
+
+Xem [docs/ADMIN.md](docs/ADMIN.md): biến môi trường, cách đưa code lên, tạo dữ liệu mẫu, xem log lỗi và quản lý kho ảnh.
+
 ## Environment variables
 
 Before the build works, set your environment variables:

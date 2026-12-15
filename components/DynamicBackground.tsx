@@ -7,6 +7,8 @@ interface DynamicBackgroundProps {
   variant?: "landing" | "forum";
   /** Current visual theme so forum light mode stays crisp and legible */
   theme?: "dark" | "light";
+  /** Pause expensive animations while a foreground overlay (e.g. DragonLoader curtain) is active */
+  paused?: boolean;
 }
 
 interface Mote {
@@ -34,11 +36,13 @@ interface Mote {
 export function DynamicBackground({
   variant = "landing",
   theme = "dark",
+  paused = false,
 }: DynamicBackgroundProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    if (paused) return;
     const root = rootRef.current;
     if (!root) return;
 
@@ -203,7 +207,7 @@ export function DynamicBackground({
       if (isFinePointer) window.removeEventListener("pointermove", onPointerMove);
       if (spotRaf) window.cancelAnimationFrame(spotRaf);
     };
-  }, [variant, theme]);
+  }, [variant, theme, paused]);
 
   return (
     <div

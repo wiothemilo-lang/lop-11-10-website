@@ -155,6 +155,7 @@ export default function ClassForum({
   const stats = liveStats ?? initialStats;
   const me = useQuery(api.forum.me, {});
   const [view, setView] = useState<ViewMode>("landing");
+  const [curtainActive, setCurtainActive] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window === "undefined") return "dark";
     try {
@@ -315,27 +316,37 @@ export default function ClassForum({
       : [];
 
   const activeTheme: ThemeMode = view === "landing" ? "dark" : theme;
+  const isAppReady = Boolean(initialSettings || settings !== undefined);
 
   return (
     <div className="site-root" data-theme={activeTheme}>
-      <DragonLoader classNameLabel={className} schoolName={school} theme={activeTheme} />
-      {view === "landing" ? (
-        <ClassLanding
-          className={className}
-          schoolName={school}
-          cohort={cohort}
-          introText={introText}
-          featuredMedia={featuredMedia}
-          settingsLoaded={settings !== undefined}
-          stats={stats}
-          userName={me?.name}
-          userImage={me?.image}
-          onEnterForum={enterForum}
-          onNotify={setNotice}
-        />
-      ) : (
-        <div className="app-shell" data-theme={theme}>
-      <DynamicBackground variant="forum" theme={theme} />
+      <DragonLoader
+        classNameLabel={className}
+        schoolName={school}
+        cohort={cohort}
+        theme={activeTheme}
+        isAppReady={isAppReady}
+        onCurtainActiveChange={setCurtainActive}
+      />
+      <div className="site-content" inert={curtainActive || undefined}>
+        {view === "landing" ? (
+          <ClassLanding
+            className={className}
+            schoolName={school}
+            cohort={cohort}
+            introText={introText}
+            featuredMedia={featuredMedia}
+            settingsLoaded={settings !== undefined}
+            stats={stats}
+            userName={me?.name}
+            userImage={me?.image}
+            pauseBackground={curtainActive}
+            onEnterForum={enterForum}
+            onNotify={setNotice}
+          />
+        ) : (
+          <div className="app-shell" data-theme={theme}>
+            <DynamicBackground variant="forum" theme={theme} paused={curtainActive} />
       <a href="#main" className="skip-link">
         Đến nội dung chính
       </a>
@@ -840,8 +851,9 @@ export default function ClassForum({
           onClose={() => setLightboxState(null)}
         />
       )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

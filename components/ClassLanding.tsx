@@ -100,6 +100,7 @@ interface ClassLandingProps {
   stats?: ClassStatsSummary;
   userName?: string;
   userImage?: string;
+  pauseBackground?: boolean;
   onEnterForum: (
     initialTab?: "all" | "album" | "event" | "members" | "study" | "confessions" | "polls",
   ) => void;
@@ -116,6 +117,7 @@ export function ClassLanding({
   stats,
   userName,
   userImage,
+  pauseBackground = false,
   onEnterForum,
   onNotify,
 }: ClassLandingProps) {
@@ -279,7 +281,7 @@ export function ClassLanding({
       <div className="landing-scroll-bar" aria-hidden="true">
         <span style={{ transform: `scaleX(${pageScrollPct / 100})` }} />
       </div>
-      <DynamicBackground variant="landing" theme="dark" />
+      <DynamicBackground variant="landing" theme="dark" paused={pauseBackground} />
       <header className={`landing-header ${scrolledHeader ? "is-scrolled" : ""}`}>
         <div className="landing-header-inner">
           <button

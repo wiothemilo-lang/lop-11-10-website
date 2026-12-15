@@ -447,6 +447,8 @@ export default function ClassForum({
                 </div>
                 {coverPhotoUrl && (
                   <div className="cover-photo">
+                    {/* Remote images come from Convex storage, so next/image cannot size them. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={coverPhotoUrl} alt={`Ảnh đại diện lớp ${className}`} />
                   </div>
                 )}
@@ -561,6 +563,7 @@ export default function ClassForum({
                           aria-label={`Phóng to ${item.alt}`}
                           onClick={() => setLightboxState({ items: albumGalleryItems, index: idx })}
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={item.url} alt={item.alt} loading="lazy" />
                         </button>
                       ))}
@@ -829,6 +832,7 @@ function PostCard({
           aria-label={`Xem tệp trong bài ${post.title}`}
         >
           {post.media[0].type === "image" ? (
+            // eslint-disable-next-line @next/next/no-img-element
             <img src={firstMediaUrl} alt={post.title} loading="lazy" />
           ) : (
             <div className="video-cover">
@@ -1294,6 +1298,7 @@ function PostDetail({
                   aria-label={`Phóng to ảnh trong bài ${post.title}`}
                   onClick={() => onOpenLightbox(imageItems, Math.max(0, imgIdx))}
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={safeSrc} alt={post.title} loading="lazy" />
                 </button>
               ) : (
@@ -1650,6 +1655,7 @@ function Admin({
                 if (!safeThumbUrl) return null;
                 return (
                   <div key={item._id} className="featured-thumb">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={safeThumbUrl} alt="" />
                     <button
                       type="button"
@@ -1733,6 +1739,7 @@ function ReviewItem({
         const safeSrc = safeMediaUrl(m.url);
         if (!safeSrc) return null;
         return m.type === "image" ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img className="review-media" key={m._id} src={safeSrc} alt={post.title} />
         ) : (
           <video key={m._id} className="review-media" src={safeSrc} controls preload="none" />

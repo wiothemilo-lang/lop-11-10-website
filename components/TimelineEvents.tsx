@@ -249,6 +249,8 @@ export function TimelineEvents({
                         </div>
                         {thumb && (
                           <div className="timeline-item-thumb">
+                            {/* Remote images come from Convex storage, so next/image cannot size them. */}
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={thumb} alt={item.title} loading="lazy" />
                           </div>
                         )}

@@ -182,6 +182,7 @@ export function MembersDirectory({ me, notify }: MembersDirectoryProps) {
                 <div className="member-card-head">
                   <span className="member-avatar">
                     {avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
                       <img src={avatarUrl} alt={member.name} loading="lazy" />
                     ) : (
                       member.name.slice(0, 1)

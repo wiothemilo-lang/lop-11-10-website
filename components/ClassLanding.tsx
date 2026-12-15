@@ -311,6 +311,8 @@ export function ClassLanding({
                           aria-label={`Phóng to ${photo.alt}`}
                           onClick={() => setLightboxIndex(idx % photos.length)}
                         >
+                          {/* Remote images come from Convex storage, so next/image cannot size them. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={photo.url}
                             alt={idx >= photos.length ? "" : photo.alt}
@@ -409,6 +411,7 @@ export function ClassLanding({
                       aria-label={`Xem lớn ${photo.alt}`}
                       onClick={() => setLightboxIndex(index)}
                     >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={photo.url} alt={photo.alt} loading={index === 0 ? "eager" : "lazy"} />
                     </button>
                   </figure>

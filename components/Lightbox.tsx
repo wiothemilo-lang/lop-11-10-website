@@ -73,6 +73,8 @@ export function Lightbox({ items, index, onChangeIndex, onClose }: LightboxProps
           </button>
         )}
 
+        {/* Remote images come from Convex storage, so next/image cannot size them. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="lightbox-image" src={src} alt={current.alt} />
 
         {count > 1 && (

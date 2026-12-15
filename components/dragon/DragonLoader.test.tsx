@@ -3,7 +3,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DragonLoader } from "../DragonLoader";
-import { computeDragonPose } from "./dragonGeometry";
+import {
+  AUTHORED_POSES,
+  CELESTIAL_POSE_LIST,
+  evaluateChoreography,
+} from "./celestialPoses";
+import {
+  buildDragonMesh,
+  deformMeshVertices,
+  DRAGON_BONES,
+  solveSkeleton,
+} from "./celestialRig";
 import {
   createInitialDragonContext,
   DRAGON_SESSION_KEY,
@@ -36,7 +46,60 @@ function createMockMatchMedia(initialMatches = false) {
   return mql;
 }
 
-describe("dragonStateMachine & dragonGeometry", () => {
+describe("Celestial Dragon skeletal rig, fixed-length bones & authored poses", () => {
+  it("preserves exact fixed bone segment lengths across all 8 authored poses (zero stretching)", () => {
+    const restBones = solveSkeleton({
+      offsetX: 0,
+      offsetY: 0,
+      scale: 1,
+      rotations: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      breath: 0,
+      maneDrag: 0,
+      blink: 0,
+      opacity: 1,
+    });
+
+    const restLengths = restBones.map(b => {
+      if (b.parentIndex < 0) return 0;
+      const p = restBones[b.parentIndex];
+      return Math.hypot(b.x - p.x, b.y - p.y);
+    });
+
+    for (const entry of CELESTIAL_POSE_LIST) {
+      const pose = AUTHORED_POSES[entry.id];
+      const solved = solveSkeleton(pose);
+      expect(solved).toHaveLength(DRAGON_BONES.length);
+
+      for (let i = 1; i < solved.length; i += 1) {
+        const p = solved[solved[i].parentIndex];
+        const actualLen = Math.hypot(solved[i].x - p.x, solved[i].y - p.y);
+        const expectedLen = restLengths[i] * pose.scale;
+        expect(Math.abs(actualLen - expectedLen)).toBeLessThan(1e-5);
+      }
+    }
+  });
+
+  it("builds normalized LBS mesh weights summing to 1.0 and deforms cleanly without NaN", () => {
+    const mesh = buildDragonMesh(16, 9);
+    for (const v of mesh.vertices) {
+      expect(Math.abs(v.w0 + v.w1 + v.w2 - 1)).toBeLessThan(1e-5);
+    }
+
+    const out = new Float32Array(mesh.vertices.length * 2);
+    const { pose } = evaluateChoreography({
+      timeSec: 1.8,
+      mode: "intro",
+      ascensionT: 0,
+      flightDrift: 0.6,
+    });
+    const bones = solveSkeleton(pose);
+    deformMeshVertices(mesh, bones, pose, 0, 0, 960, 540, out);
+
+    for (let i = 0; i < out.length; i += 1) {
+      expect(Number.isFinite(out[i])).toBe(true);
+    }
+  });
+
   it("walks cleanly through initializing -> loading -> completing -> transitioning -> settled", () => {
     let ctx = createInitialDragonContext(false);
     expect(ctx.state).toBe("initializing");
@@ -44,12 +107,10 @@ describe("dragonStateMachine & dragonGeometry", () => {
     ctx = transitionDragonMachine(ctx, { type: "START" });
     expect(ctx.state).toBe("loading");
 
-    // Holds at 0.88 ceiling while app is not yet ready
     ctx = transitionDragonMachine(ctx, { type: "TICK", progress: 0.96 });
     expect(ctx.state).toBe("loading");
     expect(ctx.progress).toBe(0.88);
 
-    // Readiness advances to completing
     ctx = transitionDragonMachine(ctx, { type: "APP_READY" });
     expect(ctx.state).toBe("completing");
 
@@ -62,29 +123,9 @@ describe("dragonStateMachine & dragonGeometry", () => {
     expect(ctx.showCurtain).toBe(false);
     expect(ctx.exitReason).toBe("completed");
   });
-
-  it("produces coherent dragon anatomy across 0%, 25%, 50%, 75%, 100% on desktop & mobile", () => {
-    for (const isMobile of [false, true]) {
-      for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
-        const pose = computeDragonPose({ isMobile, progress, timeSec: 1.5 });
-        expect(pose.legs).toHaveLength(4);
-        expect(pose.bodyPath).toContain("M ");
-        expect(pose.bodyPath).toContain("Z");
-        expect(pose.bellyPath).toContain("Z");
-        expect(pose.bellyRibsPath.length).toBeGreaterThan(20);
-        expect(pose.scalesPath.length).toBeGreaterThan(20);
-        expect(pose.dorsalFinsPath.length).toBeGreaterThan(20);
-        expect(pose.tailPlumePath).toContain("Z");
-        expect(Number.isFinite(pose.head.x)).toBe(true);
-        expect(Number.isFinite(pose.head.y)).toBe(true);
-        expect(pose.head.x).toBeGreaterThan(0);
-        expect(pose.head.x).toBeLessThan(pose.viewBoxWidth);
-      }
-    }
-  });
 });
 
-describe("DragonLoader regression suite", () => {
+describe("DragonLoader regression suite (Celestial Dragon 2.5D Rig)", () => {
   let container: HTMLDivElement;
   let root: Root;
   let rafQueue: Array<{ id: number; cb: FrameRequestCallback }>;
@@ -143,7 +184,7 @@ describe("DragonLoader regression suite", () => {
     vi.restoreAllMocks();
   });
 
-  it("completes normal loading sequence and settles into DragonAmbient", () => {
+  it("completes normal loading sequence and cleanly unmounts with zero permanent loops", () => {
     const onCurtain = vi.fn();
     act(() => {
       root.render(
@@ -155,13 +196,13 @@ describe("DragonLoader regression suite", () => {
       );
     });
 
-    // Advance through loading + completing + transitioning (~2.6s)
+    // Advance through intro + completing + ascension (~3.1s)
     act(() => {
-      flushRaf(40, 85);
+      flushRaf(40, 100);
     });
 
     expect(container.querySelector(".imperial-curtain")).toBeNull();
-    expect(container.querySelector('[data-testid="dragon-ambient"]')).not.toBeNull();
+    expect(rafQueue).toHaveLength(0);
     expect(onCurtain).toHaveBeenLastCalledWith(false);
     expect(window.sessionStorage.getItem(DRAGON_SESSION_KEY)).toBe("1");
   });
@@ -180,14 +221,13 @@ describe("DragonLoader regression suite", () => {
 
     act(() => {
       skipBtn?.click();
-      skipBtn?.click(); // repeated skip must remain safe/idempotent
+      skipBtn?.click();
     });
 
     expect(container.querySelector(".imperial-curtain")).toBeNull();
-    expect(container.querySelector('[data-testid="dragon-ambient"]')).not.toBeNull();
   });
 
-  it("works cleanly even when Canvas getContext returns null and logo image fails to load", () => {
+  it("falls back to static poster when Canvas context is null and handles failed asset loading gracefully", () => {
     const getContextSpy = vi
       .spyOn(HTMLCanvasElement.prototype, "getContext")
       .mockReturnValue(null);
@@ -196,21 +236,19 @@ describe("DragonLoader regression suite", () => {
       root.render(<DragonLoader isAppReady={true} ignoreSessionStorage={true} />);
     });
 
-    // Simulate failed class-logo image asset
-    const img = container.querySelector("img");
-    expect(img).not.toBeNull();
-    act(() => {
-      img?.dispatchEvent(new Event("error"));
-    });
+    // Static poster img is present as fallback while Canvas is unavailable
+    const poster = container.querySelector<HTMLImageElement>(".celestial-poster-fallback");
+    expect(poster).not.toBeNull();
 
-    // Dragon SVG renders independently of Canvas and finishes normally
-    expect(container.querySelector(".dragon-svg")).not.toBeNull();
+    // Simulate failed poster image load — must never trap user
     act(() => {
-      flushRaf(40, 85);
+      poster?.dispatchEvent(new Event("error"));
+    });
+    act(() => {
+      flushRaf(40, 100);
     });
 
     expect(container.querySelector(".imperial-curtain")).toBeNull();
-    expect(container.querySelector('[data-testid="dragon-ambient"]')).not.toBeNull();
     getContextSpy.mockRestore();
   });
 
@@ -228,11 +266,9 @@ describe("DragonLoader regression suite", () => {
     });
 
     expect(container.querySelector(".imperial-curtain")).toBeNull();
-    expect(container.querySelector('[data-testid="dragon-ambient"]')).not.toBeNull();
   });
 
   it("honors prefers-reduced-motion initially and on runtime media query changes", () => {
-    // 1. Initial reduced motion
     mql = createMockMatchMedia(true);
     act(() => {
       root.render(<DragonLoader isAppReady={true} ignoreSessionStorage={true} />);
@@ -240,7 +276,6 @@ describe("DragonLoader regression suite", () => {
     act(() => flushRaf(16, 2));
     expect(container.querySelector(".imperial-curtain")).toBeNull();
 
-    // 2. Runtime switch to reduced motion mid-loading
     act(() => root.unmount());
     root = createRoot(container);
     mql = createMockMatchMedia(false);
@@ -269,14 +304,12 @@ describe("DragonLoader regression suite", () => {
     });
     act(() => flushRaf(30, 5));
 
-    // Hide tab for 60 seconds
     hidden = true;
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     nowMs += 60_000;
 
-    // Restore tab — delta must be clamped so curtain does NOT instantaneously jump to settled
     hidden = false;
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
@@ -307,29 +340,26 @@ describe("DragonLoader regression suite", () => {
     });
     act(() => flushRaf(16, 2));
     expect(container.querySelector(".imperial-curtain")).toBeNull();
-    expect(container.querySelector('[data-testid="dragon-ambient"]')).not.toBeNull();
   });
 
-  it("adapts dragon framing cleanly on mobile resize and theme switches without replaying intro", () => {
+  it("selects mobile-optimized WebP on mobile viewport and never replays on theme switches", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     act(() => {
       root.render(<DragonLoader isAppReady={true} theme="dark" ignoreSessionStorage={true} />);
     });
     act(() => flushRaf(16, 2));
 
-    const svg = container.querySelector(".dragon-svg");
-    expect(svg?.getAttribute("viewBox")).toBe("0 0 460 235");
+    const poster = container.querySelector<HTMLImageElement>(".celestial-poster-fallback");
+    expect(poster?.getAttribute("src")).toBe("/dragon/celestial-dragon-mobile.webp");
 
-    // Skip to settled and switch theme dark -> light
     act(() => {
       container.querySelector<HTMLButtonElement>(".imperial-skip-btn")?.click();
     });
-    expect(container.querySelector(".dragon-ambient.is-dark")).not.toBeNull();
+    expect(container.querySelector(".imperial-curtain")).toBeNull();
 
     act(() => {
       root.render(<DragonLoader isAppReady={true} theme="light" ignoreSessionStorage={true} />);
     });
     expect(container.querySelector(".imperial-curtain")).toBeNull();
-    expect(container.querySelector(".dragon-ambient.is-light")).not.toBeNull();
   });
 });

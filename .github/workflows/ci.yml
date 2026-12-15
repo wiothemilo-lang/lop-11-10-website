@@ -37,3 +37,10 @@ jobs:
 
       - name: Test
         run: npm test
+
+      # The build needs a Convex URL. Use a fake one so no real secret is
+      # needed in CI; the build does not connect to Convex.
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_CONVEX_URL: https://placeholder.convex.cloud

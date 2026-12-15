@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { ClassLogo } from "./ClassLogo";
-import { computeDragonPose } from "./dragon/dragonGeometry";
-import { DragonIllustration } from "./dragon/DragonIllustration";
+import { evaluateChoreography } from "./dragon/celestialPoses";
+import { CelestialDragonStage } from "./dragon/CelestialDragonStage";
+import { DragonLab } from "./dragon/DragonLab";
 import { DragonProgress } from "./dragon/DragonProgress";
-import { DragonAmbient } from "./dragon/DragonAmbient";
 import { useDragonAnimation } from "./dragon/useDragonAnimation";
 import "./dragon/dragon-loader.css";
 
@@ -25,20 +25,19 @@ export interface DragonLoaderProps {
 }
 
 /**
- * Imperial Dragon — Cinematic Ink & Gold Loading Experience Orchestrator.
+ * CELESTIAL DRAGON — The Guardian of Memories.
  *
- * Coordinates:
- * - State machine (`initializing -> loading -> completing -> transitioning -> settled`)
- * - Handcrafted layered SVG Eastern Dragon (`DragonIllustration`)
- * - Imperial-Gold Progress Rail (`DragonProgress`) with separated accessible Skip control
- * - Restrained ambient resting dragon watermark (`DragonAmbient`, 0 JS loops after intro)
- * - Focus restoration upon dismissal
+ * Orchestrates:
+ * - Asset-first 2.5D Weighted-Mesh Skeletal Dragon (`CelestialDragonStage`)
+ * - Decoupled authored pose-to-pose choreography (`celestialPoses.ts` + `celestialRig.ts`)
+ * - Explicit state machine (`initializing -> loading -> completing -> transitioning -> settled`)
+ * - Clean dissolution into the landing page (0 permanent post-intro animation loops)
+ * - Accessible skip (`>= 44×44px`, Escape key), reduced-motion, and focus restoration
  */
 export function DragonLoader({
   classNameLabel = "11/10",
   schoolName = "THPT Huỳnh Ngọc Huệ",
   cohort = "2025–2028",
-  theme = "dark",
   isAppReady = true,
   timeoutMs,
   ignoreSessionStorage = false,
@@ -49,8 +48,9 @@ export function DragonLoader({
     showCurtain,
     progress,
     isMobile,
+    isDevLab,
     isDevTransitionPreview,
-    dragonRef,
+    stageRef,
     progressRef,
     stageContainerRef,
     skip,
@@ -64,7 +64,7 @@ export function DragonLoader({
   const skipBtnRef = useRef<HTMLButtonElement>(null);
   const wasCurtainVisible = useRef(showCurtain);
 
-  // Restore keyboard focus cleanly to <main> landmark without triggering an amber button outline on the navbar
+  // Restore keyboard focus cleanly to <main> landmark when curtain dismisses
   useEffect(() => {
     if (wasCurtainVisible.current && !showCurtain) {
       const mainLandmark = document.querySelector<HTMLElement>("main");
@@ -78,7 +78,7 @@ export function DragonLoader({
     wasCurtainVisible.current = showCurtain;
   }, [showCurtain]);
 
-  // Allow Escape key to skip immediately while curtain is active
+  // Escape key immediately skips while curtain is active
   useEffect(() => {
     if (!showCurtain) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -93,14 +93,24 @@ export function DragonLoader({
 
   const initialPose = useMemo(
     () =>
-      computeDragonPose({
-        isMobile,
-        progress: 0,
+      evaluateChoreography({
         timeSec: 0,
-        ascension: 0,
-      }),
-    [isMobile],
+        mode: "intro",
+        ascensionT: 0,
+        flightDrift: 0,
+      }).pose,
+    [],
   );
+
+  // Dev-only Phase 10 Visual Development Laboratory (stripped in production)
+  if (process.env.NODE_ENV !== "production" && isDevLab) {
+    return <DragonLab onExit={skip} />;
+  }
+
+  // Phase 9: Once settled, unmount completely — clean landing page with zero lingering loops
+  if (!showCurtain) {
+    return null;
+  }
 
   const statusLabel =
     state === "completing" || state === "transitioning"
@@ -110,61 +120,59 @@ export function DragonLoader({
         : "Đang mở những trang ký ức…";
 
   return (
-    <>
-      {/* Stage D: Serene ink-wash Eastern Dragon settled into the page background */}
-      <DragonAmbient theme={theme} visible={state === "settled"} />
+    <div
+      className={`imperial-curtain ${state === "transitioning" ? "is-transitioning" : ""}`}
+      data-dragon-state={state}
+      data-preview-transition={isDevTransitionPreview ? "true" : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Màn hình mở đầu Lớp ${classNameLabel}`}
+    >
+      {/* Subtle atmospheric obsidian ink mist */}
+      <div className="imperial-mist-layer" aria-hidden="true" />
 
-      {/* Stages A–C: Editorial Loading Curtain */}
-      {showCurtain && (
-        <div
-          className={`imperial-curtain ${state === "transitioning" ? "is-transitioning" : ""}`}
-          data-dragon-state={state}
-          data-preview-transition={isDevTransitionPreview ? "true" : undefined}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Màn hình mở đầu Lớp ${classNameLabel}`}
-        >
-          <div ref={stageContainerRef} className="imperial-curtain-shell">
-            {/* 1–3. Crest & Editorial Typography */}
-            <header className="imperial-header">
-              <span className="imperial-eyebrow">Không gian ký ức</span>
-              <div className="imperial-brand-row">
-                <ClassLogo size="md" alt={`Logo lớp ${classNameLabel}`} interactive={false} />
-                <div className="imperial-brand-copy">
-                  <h1 className="imperial-brand-title">Lớp {classNameLabel}</h1>
-                  <span className="imperial-brand-sub">
-                    {schoolName} ·{" "}
-                    <span className="imperial-nowrap">Niên khóa {cohort}</span>
-                  </span>
-                </div>
-              </div>
-            </header>
-
-            {/* 4. Sculpted Imperial Eastern Dragon Illustration */}
-            <div className="imperial-dragon-stage">
-              <DragonIllustration ref={dragonRef} initialPose={initialPose} />
+      <div ref={stageContainerRef} className="imperial-curtain-shell">
+        {/* Top Brand Crest & Editorial Typography */}
+        <header className="imperial-header">
+          <span className="imperial-eyebrow">Không gian ký ức</span>
+          <div className="imperial-brand-row">
+            <ClassLogo size="md" alt={`Logo lớp ${classNameLabel}`} interactive={false} />
+            <div className="imperial-brand-copy">
+              <h1 className="imperial-brand-title">Lớp {classNameLabel}</h1>
+              <span className="imperial-brand-sub">
+                {schoolName} · <span className="imperial-nowrap">Niên khóa {cohort}</span>
+              </span>
             </div>
-
-            {/* 5–6. Refined Imperial-Gold Progress Rail & Status */}
-            <DragonProgress
-              ref={progressRef}
-              initialProgress={progress}
-              isIndeterminate={!isAppReady}
-              statusLabel={statusLabel}
-            />
           </div>
+        </header>
 
-          {/* 7. Accessible Skip Control — strictly outside role="progressbar", >= 44x44px */}
-          <button
-            ref={skipBtnRef}
-            type="button"
-            className="imperial-skip-btn"
-            onClick={skip}
-          >
-            Bỏ qua
-          </button>
+        {/* Main Visual Subject: AAA 2.5D Weighted-Mesh Celestial Dragon */}
+        <div className="imperial-dragon-stage">
+          <CelestialDragonStage
+            ref={stageRef}
+            isMobile={isMobile}
+            initialPose={initialPose}
+          />
         </div>
-      )}
-    </>
+
+        {/* Minimal Imperial-Gold Progress Rail */}
+        <DragonProgress
+          ref={progressRef}
+          initialProgress={progress}
+          isIndeterminate={!isAppReady}
+          statusLabel={statusLabel}
+        />
+      </div>
+
+      {/* Accessible Skip Control — strictly outside role="progressbar", >= 44x44px */}
+      <button
+        ref={skipBtnRef}
+        type="button"
+        className="imperial-skip-btn"
+        onClick={skip}
+      >
+        Bỏ qua
+      </button>
+    </div>
   );
 }

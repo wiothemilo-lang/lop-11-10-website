@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  computeDragonPose,
-  type DragonPose,
-} from "./dragonGeometry";
+import { evaluateChoreography } from "./celestialPoses";
+import type { CelestialDragonStageHandle } from "./CelestialDragonStage";
+import type { DragonProgressHandle } from "./DragonProgress";
 import {
   createInitialDragonContext,
   readSessionSeen,
@@ -13,8 +12,6 @@ import {
   type DragonLoaderState,
   type DragonMachineContext,
 } from "./dragonStateMachine";
-import type { DragonIllustrationHandle } from "./DragonIllustration";
-import type { DragonProgressHandle } from "./DragonProgress";
 
 export interface UseDragonAnimationOptions {
   /** True once critical SSR or client settings/data are ready to show. */
@@ -28,18 +25,24 @@ export interface UseDragonAnimationOptions {
 }
 
 export interface DevPreviewState {
-  mode: "progress" | "transitioning" | "settled";
+  mode: "progress" | "transitioning" | "settled" | "lab";
   progress: number;
 }
 
 /**
- * Dev-only deterministic preview parser (`?dragonPreview=0|25|50|75|100|transitioning|settled`).
- * Strictly disabled in production builds so no debug hooks are exposed to users.
+ * Dev-only deterministic preview & laboratory query parser:
+ * - `?dragonLab=1` -> opens interactive Phase 10 Visual Development Laboratory
+ * - `?dragonPreview=0|25|50|75|100|transitioning|settled` -> deterministic visual gate captures
+ * Strictly disabled in production builds (`NODE_ENV === "production"`).
  */
 function parseDevPreview(): DevPreviewState | null {
   if (process.env.NODE_ENV === "production") return null;
   if (typeof window === "undefined") return null;
-  const raw = new URLSearchParams(window.location.search).get("dragonPreview");
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("dragonLab") === "1") {
+    return { mode: "lab", progress: 0.5 };
+  }
+  const raw = params.get("dragonPreview");
   if (!raw) return null;
   const normalized = raw.trim().toLowerCase();
   if (normalized === "transitioning") return { mode: "transitioning", progress: 1 };
@@ -52,10 +55,10 @@ function parseDevPreview(): DevPreviewState | null {
 }
 
 const DEFAULT_TIMEOUT_MS = 4500;
-const INTRO_MIN_DURATION_SEC = 1.45;
+const INTRO_MIN_DURATION_SEC = 1.65;
 const COMPLETE_SPEED = 2.4;
-const TRANSITION_DURATION_SEC = 0.85;
-const MAX_DELTA_SEC = 0.05; // Prevents large jump after hidden tab restoration
+const ASCENSION_DURATION_SEC = 1.05;
+const MAX_DELTA_SEC = 0.05; // Clamps delta-time so hidden tab restoration never jumps
 
 export function useDragonAnimation({
   isAppReady,
@@ -63,12 +66,13 @@ export function useDragonAnimation({
   ignoreSessionStorage = false,
   onCurtainActiveChange,
 }: UseDragonAnimationOptions) {
-  const dragonRef = useRef<DragonIllustrationHandle>(null);
+  const stageRef = useRef<CelestialDragonStageHandle>(null);
   const progressRef = useRef<DragonProgressHandle>(null);
   const stageContainerRef = useRef<HTMLDivElement>(null);
 
   const [isMobile, setIsMobile] = useState(false);
   const isMobileRef = useRef(false);
+  const [isDevLab, setIsDevLab] = useState(false);
   const [isDevTransitionPreview, setIsDevTransitionPreview] = useState(false);
 
   const [machine, setMachine] = useState<DragonMachineContext>(() =>
@@ -101,7 +105,6 @@ export function useDragonAnimation({
     return next;
   }, []);
 
-  // Forward real application readiness into the state machine
   useEffect(() => {
     appReadyRef.current = isAppReady;
     if (isAppReady) {
@@ -109,12 +112,12 @@ export function useDragonAnimation({
     }
   }, [isAppReady, dispatch]);
 
-  // Idempotent, immediately responsive skip handler
   const skip = useCallback(() => {
+    setIsDevLab(false);
     dispatch({ type: "SKIP" });
   }, [dispatch]);
 
-  // Observe viewport/container width via ResizeObserver (never per-frame getBoundingClientRect)
+  // Cache viewport/container breakpoint via ResizeObserver (zero per-frame getBoundingClientRect)
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -142,29 +145,38 @@ export function useDragonAnimation({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Main delta-time animation controller, reduced-motion listener, visibility pause & failure timeout
+  // Main delta-time decoupled creature animation controller
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const devPreview = parseDevPreview();
     if (devPreview) {
       const rafPreview = window.requestAnimationFrame(() => {
+        if (devPreview.mode === "lab") {
+          setIsDevLab(true);
+          dispatch({ type: "START" });
+          return;
+        }
         if (devPreview.mode === "settled") {
           dispatch({ type: "FINISH_TRANSITION" });
           return;
         }
-        const pose = computeDragonPose({
-          isMobile: isMobileRef.current,
-          progress: devPreview.progress,
-          timeSec: 1.2 + devPreview.progress * 2.4,
-          ascension: devPreview.mode === "transitioning" ? 0.55 : 0,
+
+        const isAsc = devPreview.mode === "transitioning";
+        const previewTime = devPreview.progress * 2.2;
+        const { pose } = evaluateChoreography({
+          timeSec: previewTime,
+          mode: isAsc ? "ascension" : "intro",
+          ascensionT: isAsc ? 0.45 : 0,
+          flightDrift: devPreview.progress,
         });
-        dragonRef.current?.applyPose(pose);
+        stageRef.current?.renderPose(pose);
         progressRef.current?.setVisualProgress(
           devPreview.progress,
           devPreview.progress >= 1 ? "Sẵn sàng mở trang…" : "Đang mở những trang ký ức…",
         );
-        if (devPreview.mode === "transitioning") {
+
+        if (isAsc) {
           setIsDevTransitionPreview(true);
           dispatch({ type: "BEGIN_TRANSITION" });
         } else {
@@ -180,7 +192,7 @@ export function useDragonAnimation({
       return () => window.cancelAnimationFrame(rafPreview);
     }
 
-    // 1. Respect prefers-reduced-motion immediately AND subscribe to runtime changes
+    // 1. Honor prefers-reduced-motion initially and on live runtime change
     const mq =
       typeof window.matchMedia === "function"
         ? window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -191,19 +203,18 @@ export function useDragonAnimation({
       return () => window.cancelAnimationFrame(id);
     }
 
-    // 2. Once-per-session check so repeat visits & tab switches don't replay the blocking intro
+    // 2. Once-per-session gating so repeat visits & tab switches don't replay the intro
     if (!ignoreSessionStorage && readSessionSeen()) {
       const id = window.requestAnimationFrame(() => dispatch({ type: "SESSION_REPLAYED" }));
       return () => window.cancelAnimationFrame(id);
     }
 
-    // Start the loading sequence
     const startRaf = window.requestAnimationFrame(() => {
       dispatch({ type: "START" });
       onCurtainChangeRef.current?.(true);
     });
 
-    // 3. Bounded failure timeout guarantees user is NEVER trapped behind the curtain
+    // 3. Bounded readiness failure timeout
     const timeoutId = window.setTimeout(() => {
       if (machineRef.current.state !== "settled") {
         dispatch({ type: "TIMEOUT" });
@@ -211,9 +222,7 @@ export function useDragonAnimation({
     }, timeoutMs);
 
     const onReducedMotionChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        dispatch({ type: "REDUCED_MOTION" });
-      }
+      if (e.matches) dispatch({ type: "REDUCED_MOTION" });
     };
     mq?.addEventListener?.("change", onReducedMotionChange);
 
@@ -221,7 +230,7 @@ export function useDragonAnimation({
     let lastTimestamp = 0;
     let elapsedTimeSec = 0;
     let visualProgress = 0;
-    let transitionElapsed = 0;
+    let ascensionElapsed = 0;
     let disposed = false;
 
     const tick = (now: number) => {
@@ -232,33 +241,34 @@ export function useDragonAnimation({
       if (cur.state === "settled") return;
 
       if (document.hidden) {
-        // Reset lastTimestamp so resuming later produces zero time spike
         lastTimestamp = 0;
         return;
       }
 
       const dt =
-        lastTimestamp === 0 ? 0.016 : Math.min(MAX_DELTA_SEC, Math.max(0, (now - lastTimestamp) / 1000));
+        lastTimestamp === 0
+          ? 0.016
+          : Math.min(MAX_DELTA_SEC, Math.max(0, (now - lastTimestamp) / 1000));
       lastTimestamp = now;
       elapsedTimeSec += dt;
 
       try {
         if (cur.state === "initializing" || cur.state === "loading") {
-          // Smooth delta-time progression; slows gracefully near 88% if app isn't ready yet
           const targetCeiling = appReadyRef.current ? 1 : 0.88;
           const speed = appReadyRef.current
             ? 1 / INTRO_MIN_DURATION_SEC
-            : 0.55 * (1 - visualProgress * 0.72);
+            : 0.5 * (1 - visualProgress * 0.72);
           visualProgress = Math.min(targetCeiling, visualProgress + dt * speed);
 
           const next = dispatch({ type: "TICK", progress: visualProgress });
-          const pose = computeDragonPose({
-            isMobile: isMobileRef.current,
-            progress: visualProgress,
+          // Decoupled choreography: if loading stalls, dragon hovers & breathes naturally
+          const { pose } = evaluateChoreography({
             timeSec: elapsedTimeSec,
-            ascension: 0,
+            mode: "intro",
+            ascensionT: 0,
+            flightDrift: visualProgress,
           });
-          dragonRef.current?.applyPose(pose);
+          stageRef.current?.renderPose(pose);
           progressRef.current?.setVisualProgress(
             visualProgress,
             visualProgress >= 0.82 && !appReadyRef.current
@@ -271,36 +281,36 @@ export function useDragonAnimation({
           }
         } else if (cur.state === "completing") {
           visualProgress = Math.min(1, visualProgress + dt * COMPLETE_SPEED);
-          const pose = computeDragonPose({
-            isMobile: isMobileRef.current,
-            progress: visualProgress,
+          const { pose } = evaluateChoreography({
             timeSec: elapsedTimeSec,
-            ascension: 0,
+            mode: "intro",
+            ascensionT: 0,
+            flightDrift: visualProgress,
           });
-          dragonRef.current?.applyPose(pose);
+          stageRef.current?.renderPose(pose);
           progressRef.current?.setVisualProgress(visualProgress, "Sẵn sàng mở trang…");
           if (visualProgress >= 1) {
             dispatch({ type: "BEGIN_TRANSITION" });
-            transitionElapsed = 0;
+            ascensionElapsed = 0;
           }
         } else if (cur.state === "transitioning") {
-          transitionElapsed += dt;
-          const ascension = Math.min(1, transitionElapsed / TRANSITION_DURATION_SEC);
-          const pose = computeDragonPose({
-            isMobile: isMobileRef.current,
-            progress: 1,
+          ascensionElapsed += dt;
+          const ascensionT = Math.min(1, ascensionElapsed / ASCENSION_DURATION_SEC);
+          // Authored Ascension exit: head raises -> gathers -> flies upward -> dissolves into mist
+          const { pose } = evaluateChoreography({
             timeSec: elapsedTimeSec,
-            ascension,
+            mode: "ascension",
+            ascensionT,
+            flightDrift: 1,
           });
-          dragonRef.current?.applyPose(pose);
+          stageRef.current?.renderPose(pose);
           progressRef.current?.setVisualProgress(1, "Sẵn sàng mở trang…");
-          if (ascension >= 1) {
+          if (ascensionT >= 1) {
             dispatch({ type: "FINISH_TRANSITION" });
             return;
           }
         }
       } catch {
-        // Defensive resilience: any geometry/render error settles immediately instead of trapping user
         dispatch({ type: "ERROR" });
         return;
       }
@@ -336,24 +346,6 @@ export function useDragonAnimation({
     };
   }, [dispatch, timeoutMs, ignoreSessionStorage]);
 
-  // Re-apply pose immediately when mobile/desktop breakpoint switches during preview or active load
-  useEffect(() => {
-    const devPreview = parseDevPreview();
-    if (!devPreview && machineRef.current.state === "settled") return;
-    const progress = devPreview ? devPreview.progress : machineRef.current.progress;
-    const ascension =
-      devPreview?.mode === "transitioning" || machineRef.current.state === "transitioning"
-        ? 0.55
-        : 0;
-    const pose: DragonPose = computeDragonPose({
-      isMobile,
-      progress,
-      timeSec: 1.2 + progress * 2.4,
-      ascension,
-    });
-    dragonRef.current?.applyPose(pose);
-  }, [isMobile]);
-
   const state: DragonLoaderState = machine.state;
 
   return {
@@ -362,8 +354,9 @@ export function useDragonAnimation({
     progress: machine.progress,
     exitReason: machine.exitReason,
     isMobile,
+    isDevLab,
     isDevTransitionPreview,
-    dragonRef,
+    stageRef,
     progressRef,
     stageContainerRef,
     skip,

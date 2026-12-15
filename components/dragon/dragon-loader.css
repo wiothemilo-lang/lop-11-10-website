@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Imperial Dragon — Cinematic Ink & Gold Loading Experience (Scoped Styles)
+   CELESTIAL DRAGON — The Guardian of Memories (Scoped Cinematic Styles)
    ========================================================================== */
 
 .site-root {
@@ -24,7 +24,12 @@
   background: transparent;
 }
 
-/* Blocking Editorial Curtain (Stages A, B, C) */
+/* Remove visual outline when <main> receives silent programmatic focus after loader dismissal */
+main[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Full-screen Cinematic Ink & Obsidian Curtain */
 .imperial-curtain {
   position: fixed;
   inset: 0;
@@ -32,17 +37,17 @@
   display: grid;
   place-items: center;
   padding:
-    max(20px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-top))
     max(16px, env(safe-area-inset-right))
-    max(76px, env(safe-area-inset-bottom))
+    max(72px, env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left));
   background:
-    radial-gradient(ellipse 64% 48% at 50% 38%, rgba(200, 155, 91, 0.085) 0%, transparent 66%),
-    radial-gradient(ellipse 52% 40% at 50% 62%, rgba(96, 114, 152, 0.055) 0%, transparent 64%),
+    radial-gradient(ellipse 68% 52% at 52% 46%, rgba(186, 142, 78, 0.095) 0%, transparent 66%),
+    radial-gradient(ellipse 50% 42% at 30% 56%, rgba(68, 92, 118, 0.06) 0%, transparent 64%),
     #08090b;
   overflow: hidden;
   opacity: 1;
-  transition: opacity 0.85s var(--ease-out), visibility 0.85s var(--ease-out);
+  transition: opacity 0.95s var(--ease-out), visibility 0.95s var(--ease-out);
 }
 
 .imperial-curtain.is-transitioning {
@@ -51,25 +56,30 @@
 }
 
 .imperial-curtain.is-transitioning[data-preview-transition="true"] {
-  opacity: 0.62;
+  opacity: 0.72;
   transition: none;
 }
 
-.imperial-curtain.is-transitioning[data-preview-transition="true"] .imperial-dragon-stage {
-  transform: translate3d(20px, -28px, 0) scale(1.03);
-  opacity: 0.92;
-  transition: none;
+/* Restrained atmospheric obsidian ink mist */
+.imperial-mist-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 72% 42%, rgba(212, 174, 108, 0.065) 0%, transparent 44%),
+    radial-gradient(circle at 26% 60%, rgba(120, 146, 168, 0.04) 0%, transparent 46%);
 }
 
 .imperial-curtain-shell {
-  width: min(920px, 100%);
+  position: relative;
+  z-index: 2;
+  width: min(1040px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(14px, 2.4vh, 26px);
+  gap: clamp(10px, 1.8vh, 20px);
 }
 
-/* Stage A: Restrained Awakening entrance for Crest & Editorial Typography */
 @keyframes imperialAwaken {
   0% {
     opacity: 0;
@@ -86,22 +96,22 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 8px;
   animation: imperialAwaken 0.65s var(--ease-out) both;
 }
 
 .imperial-eyebrow {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: rgba(200, 155, 91, 0.86);
+  color: rgba(208, 166, 102, 0.85);
 }
 
 .imperial-brand-row {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 13px;
 }
 
 .imperial-brand-copy {
@@ -115,7 +125,7 @@
 .imperial-brand-title {
   margin: 0;
   font-family: var(--font-serif), Georgia, serif;
-  font-size: clamp(26px, 3.2vw, 34px);
+  font-size: clamp(24px, 3vw, 32px);
   font-weight: 500;
   line-height: 1.08;
   letter-spacing: -0.02em;
@@ -123,7 +133,7 @@
 }
 
 .imperial-brand-sub {
-  font-size: 13px;
+  font-size: 12.5px;
   color: #a49c8f;
   letter-spacing: 0.02em;
 }
@@ -132,42 +142,56 @@
   white-space: nowrap;
 }
 
-/* Remove visual outline when <main> receives silent programmatic focus after loader dismissal */
-main[tabindex="-1"]:focus {
-  outline: none;
-}
-
-/* Dedicated Cinematic Dragon Illustration Stage — generous whitespace, zero text overlap */
+/* Main Hero Subject: Commanding Celestial Dragon Viewport */
 .imperial-dragon-stage {
-  width: 100%;
-  max-width: 900px;
+  width: min(980px, 94vw);
+  height: clamp(240px, 50vh, 510px);
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.82s var(--ease-out), opacity 0.82s var(--ease-out);
-  will-change: transform, opacity;
 }
 
-.imperial-curtain.is-transitioning .imperial-dragon-stage {
-  transform: translate3d(24px, -42px, 0) scale(1.04);
-  opacity: 0;
-}
-
-.dragon-svg {
+.celestial-stage {
+  position: relative;
   width: 100%;
-  height: auto;
-  max-height: min(34vh, 275px);
-  display: block;
-  overflow: visible;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-/* Refined Imperial-Gold Progress Rail */
+.celestial-poster-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 4% 3%;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.55));
+}
+
+.celestial-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.28s var(--ease-out);
+  filter: drop-shadow(0 22px 44px rgba(0, 0, 0, 0.52));
+}
+
+.celestial-canvas.is-ready {
+  opacity: 1;
+}
+
+/* Minimal Imperial-Gold Progress Rail */
 .imperial-progress {
-  width: min(680px, 90%);
+  width: min(640px, 88%);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   animation: imperialAwaken 0.65s var(--ease-out) 120ms both;
 }
 
@@ -194,7 +218,7 @@ main[tabindex="-1"]:focus {
   transform-origin: 0 50%;
   background: linear-gradient(
     90deg,
-    rgba(166, 124, 62, 0.55) 0%,
+    rgba(166, 124, 62, 0.52) 0%,
     #c89b5b 62%,
     #f2dfb3 100%
   );
@@ -233,13 +257,13 @@ main[tabindex="-1"]:focus {
 .imperial-rail-bead {
   position: absolute;
   top: 50%;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
   background: #fbf4e4;
   border: 1.5px solid #c89b5b;
-  box-shadow: 0 0 10px rgba(200, 155, 91, 0.55);
+  box-shadow: 0 0 8px rgba(200, 155, 91, 0.5);
   z-index: 3;
   pointer-events: none;
 }
@@ -281,7 +305,7 @@ main[tabindex="-1"]:focus {
   text-align: right;
 }
 
-/* Accessible Skip Button — strictly outside role="progressbar", >= 44x44px touch target */
+/* Accessible Skip Button — strictly outside role="progressbar", >= 44x44px */
 .imperial-skip-btn {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
@@ -294,7 +318,7 @@ main[tabindex="-1"]:focus {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: rgba(242, 239, 233, 0.82);
+  color: rgba(242, 239, 233, 0.84);
   background: rgba(242, 239, 233, 0.055);
   border: 1px solid rgba(242, 239, 233, 0.18);
   transition: background 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s;
@@ -311,73 +335,154 @@ main[tabindex="-1"]:focus {
   outline-offset: 3px;
 }
 
-/* Stage D (Rest): Serene ink-wash Dragon Watermark settled in upper atmospheric negative space */
-.dragon-ambient {
+/* ==========================================================================
+   Phase 10 — Development-Only Visual Laboratory Styles (`?dragonLab=1`)
+   ========================================================================== */
+.dragon-lab-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
+  z-index: 10000;
+  background: #08090b;
+  color: #f2efe9;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  padding: 16px 22px;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.dragon-lab-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(242, 239, 233, 0.12);
+}
+
+.dragon-lab-sub {
+  display: block;
+  font-size: 12px;
+  color: #9e978b;
+}
+
+.dragon-lab-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  color: #c5bdb0;
+  font-variant-numeric: tabular-nums;
+}
+
+.dragon-lab-metrics strong {
+  color: #e9cfa0;
+}
+
+.dragon-lab-viewport {
+  flex: 1;
+  min-height: 360px;
+  margin: 0 auto;
+  width: min(1040px, 100%);
+  border-radius: 16px;
+  border: 1px solid rgba(242, 239, 233, 0.12);
+  background:
+    radial-gradient(ellipse 68% 55% at 50% 48%, rgba(186, 142, 78, 0.085) 0%, transparent 66%),
+    #0b0c10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding-top: clamp(44px, 7vh, 88px);
-  animation: imperialAwaken 1.1s var(--ease-out) both;
+  padding: 16px;
+  gap: 14px;
 }
 
-.dragon-ambient-figure {
-  width: min(880px, 78vw);
-  transform: translate3d(-4%, 0, 0) rotate(-5deg);
-  opacity: 0.145;
-  filter: saturate(0.75);
+.dragon-lab-viewport.is-mobile {
+  width: 390px;
+  max-width: 100%;
+  min-height: 480px;
 }
 
-.dragon-ambient.is-light .dragon-ambient-figure {
-  opacity: 0.1;
-  filter: saturate(0.6) brightness(0.72);
+.dragon-lab-viewport .celestial-stage {
+  height: 390px;
 }
 
-.dragon-ambient-svg {
-  max-height: none;
+.dragon-lab-viewport.is-mobile .celestial-stage {
+  height: 260px;
 }
 
-/* Subtle CSS-only breathing drift strictly on desktop (fine pointer) */
-@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
-  @keyframes imperialAmbientBreath {
-    0%,
-    100% {
-      transform: translate3d(-4%, 0, 0) rotate(-5deg);
-    }
-    50% {
-      transform: translate3d(-2.5%, -14px, 0) rotate(-3.8deg);
-    }
-  }
-
-  .dragon-ambient-figure {
-    animation: imperialAmbientBreath 18s ease-in-out infinite;
-  }
+.dragon-lab-rail-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
 }
 
-/* Responsive Mobile Composition (360px - 639px) */
+.dragon-lab-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(242, 239, 233, 0.1);
+}
+
+.dragon-lab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dragon-lab-sliders label {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #b8b0a3;
+  font-variant-numeric: tabular-nums;
+}
+
+.dragon-lab-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #dcd5c9;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(242, 239, 233, 0.14);
+}
+
+.dragon-lab-btn.is-active {
+  color: #08090b;
+  background: #d9b26f;
+  border-color: #d9b26f;
+}
+
+/* Mobile Responsive Composition (360px - 639px) */
 @media (max-width: 639px) {
   .imperial-curtain-shell {
-    gap: 16px;
+    gap: 14px;
   }
 
   .imperial-brand-row {
-    gap: 11px;
+    gap: 10px;
   }
 
   .imperial-brand-title {
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .imperial-brand-sub {
     font-size: 12px;
   }
 
-  .dragon-svg {
-    max-height: min(38vh, 225px);
+  .imperial-dragon-stage {
+    width: 100%;
+    height: clamp(210px, 42vh, 320px);
   }
 
   .imperial-progress {
@@ -391,34 +496,26 @@ main[tabindex="-1"]:focus {
   .imperial-progress-caption {
     display: none;
   }
-
-  .dragon-ambient-figure {
-    width: 115vw;
-    transform: translate3d(18%, -10%, 0) rotate(-9deg);
-    opacity: 0.07;
-  }
 }
 
 /* Landscape mobile viewport safety */
 @media (max-height: 520px) {
   .imperial-curtain-shell {
-    gap: 8px;
+    gap: 6px;
   }
 
   .imperial-eyebrow {
     display: none;
   }
 
-  .dragon-svg {
-    max-height: 36vh;
+  .imperial-dragon-stage {
+    height: 44vh;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .imperial-header,
-  .imperial-progress,
-  .dragon-ambient,
-  .dragon-ambient-figure {
+  .imperial-progress {
     animation: none !important;
   }
 }

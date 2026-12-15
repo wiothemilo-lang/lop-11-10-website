@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 
@@ -57,5 +57,34 @@ describe("sample data seed", () => {
     const albumView = (await t.query(api.forum.listPosts, { kind: "album" }))[0];
     expect(albumView._id).toBe(albumId);
     expect(albumView.media).toHaveLength(3);
+  });
+
+  it("lets the public seed run on an empty deployment, and needs SEED_SECRET once data exists", async () => {
+    vi.stubEnv("SEED_SECRET", "");
+    try {
+      const t = convexTest(schema, modules);
+      const albumId = await t.mutation(api.seed.sampleDataPublic, {});
+      expect(albumId).toBeTruthy();
+
+      // The deployment now has data, so a public call without the right secret is refused.
+      await expect(t.mutation(api.seed.sampleDataPublic, {})).rejects.toThrow();
+      await expect(t.mutation(api.seed.sampleDataPublic, { secret: "sai" })).rejects.toThrow();
+
+      vi.stubEnv("SEED_SECRET", "mat-khau-thu");
+      await expect(t.mutation(api.seed.sampleDataPublic, { secret: "sai" })).rejects.toThrow();
+      await expect(
+        t.mutation(api.seed.sampleDataPublic, { secret: "mat-khau-thu-dai-hon" }),
+      ).rejects.toThrow();
+      const again = await t.mutation(api.seed.sampleDataPublic, { secret: "mat-khau-thu" });
+      expect(again).toBeTruthy();
+
+      const counts = await t.run(async ctx => ({
+        users: (await ctx.db.query("users").collect()).length,
+        posts: (await ctx.db.query("posts").collect()).length,
+      }));
+      expect(counts).toEqual({ users: 6, posts: 6 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

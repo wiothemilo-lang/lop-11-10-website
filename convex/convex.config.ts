@@ -11,6 +11,7 @@ const app = defineApp({ env: {
   SITE_URL: v.optional(v.string()),
   ADMIN_EMAIL: v.optional(v.string()),
   ADMIN_USERNAME: v.optional(v.string()),
+  SEED_SECRET: v.optional(v.string()),
 } });
 app.use(auth);
 app.use(authGoogle, { httpPrefix: "/oauth/google", env: {

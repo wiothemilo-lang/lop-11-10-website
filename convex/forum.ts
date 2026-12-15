@@ -111,8 +111,14 @@ function isDangerousControlCode(code: number, allowWhitespaceControls: boolean):
   return (
     (code >= 0x00 && code <= 0x1f) ||
     (code >= 0x7f && code <= 0x9f) ||
+    code === 0x00ad ||
+    code === 0x180e ||
+    code === 0x200b ||
+    code === 0x200e ||
+    code === 0x200f ||
     (code >= 0x202a && code <= 0x202e) ||
-    (code >= 0x2066 && code <= 0x2069)
+    (code >= 0x2060 && code <= 0x2069) ||
+    code === 0xfeff
   );
 }
 
@@ -136,6 +142,17 @@ function hasAnyControlChar(value: string): boolean {
   return false;
 }
 
+// Block obvious HTML markup and script links in text written by users.
+// The app renders text as plain text, so this is an extra server-side guard.
+const BLOCKED_MARKUP_RE =
+  /<\s*\/?\s*(?:script|iframe|object|embed|svg|style|link|meta|img|form|input|video|audio|source|body|html|marquee)\b|javascript\s*:/i;
+
+function assertNoBlockedMarkup(value: string): void {
+  if (BLOCKED_MARKUP_RE.test(value)) {
+    throw new ConvexError("Nội dung chứa mã không được phép.");
+  }
+}
+
 interface CleanOptions {
   min?: number;
   multiline?: boolean;
@@ -152,6 +169,7 @@ function clean(value: string, max: number, label: string, options: CleanOptions 
     sanitized = sanitized.replace(/[\n\t]+/g, " ");
   }
   const result = sanitized.trim();
+  assertNoBlockedMarkup(result);
   if (result.length < min || result.length > max) {
     throw new ConvexError(`${label} cần có nội dung và không quá ${max} ký tự.`);
   }
@@ -174,6 +192,7 @@ function cleanOptional(
   }
   const result = sanitized.trim();
   if (!result) return undefined;
+  assertNoBlockedMarkup(result);
   if (result.length > max) {
     throw new ConvexError(`${label} không quá ${max} ký tự.`);
   }

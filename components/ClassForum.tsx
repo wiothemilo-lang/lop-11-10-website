@@ -242,7 +242,9 @@ export default function ClassForum({
     return () => clearTimeout(t);
   }, [notice]);
 
-  function enterForum(initialTab?: "all" | "album" | "event" | "members") {
+  function enterForum(
+    initialTab?: "all" | "album" | "event" | "members" | "study" | "confessions" | "polls",
+  ) {
     if (initialTab) setTab(initialTab);
     setView("forum");
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });

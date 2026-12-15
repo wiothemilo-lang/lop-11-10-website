@@ -12,6 +12,13 @@ export const reactionKind = v.union(
   v.literal("fire"),
   v.literal("memory")
 );
+export const confessionTag = v.union(
+  v.literal("thanks"),
+  v.literal("crush"),
+  v.literal("memory"),
+  v.literal("confide"),
+  v.literal("feedback")
+);
 export default defineSchema({
   users: defineTable({
     name: v.string(),
@@ -29,4 +36,62 @@ export default defineSchema({
   comments: defineTable({ postId: v.id("posts"), authorId: v.id("users"), body: v.string() }).index("by_postId", ["postId"]),
   reactions: defineTable({ postId: v.id("posts"), userId: v.id("users"), kind: reactionKind }).index("by_postId", ["postId"]).index("by_post_and_user", ["postId", "userId"]),
   eventRsvps: defineTable({ postId: v.id("posts"), userId: v.id("users") }).index("by_postId", ["postId"]).index("by_post_and_user", ["postId", "userId"]),
+  confessions: defineTable({
+    authorId: v.id("users"),
+    content: v.string(),
+    toLabel: v.optional(v.string()),
+    tag: confessionTag,
+    isAnonymous: v.boolean(),
+    status: postStatus,
+    heartCount: v.number(),
+    reviewedAt: v.optional(v.number()),
+    rejectionReason: v.optional(v.string()),
+  })
+    .index("by_status", ["status"])
+    .index("by_authorId", ["authorId"]),
+  confessionHearts: defineTable({
+    confessionId: v.id("confessions"),
+    userId: v.id("users"),
+  })
+    .index("by_confessionId", ["confessionId"])
+    .index("by_confession_and_user", ["confessionId", "userId"]),
+  polls: defineTable({
+    authorId: v.id("users"),
+    question: v.string(),
+    options: v.array(v.string()),
+    allowMultiple: v.boolean(),
+    closesAt: v.optional(v.number()),
+    closed: v.boolean(),
+  }).index("by_closed", ["closed"]),
+  pollVotes: defineTable({
+    pollId: v.id("polls"),
+    userId: v.id("users"),
+    optionIndexes: v.array(v.number()),
+  })
+    .index("by_pollId", ["pollId"])
+    .index("by_poll_and_user", ["pollId", "userId"]),
+  studySchedule: defineTable({
+    key: v.literal("class"),
+    timetable: v.array(
+      v.object({
+        dayOfWeek: v.number(), // 1 = Thứ 2 ... 6 = Thứ 7
+        morning: v.array(v.string()),
+        afternoon: v.array(v.string()),
+      })
+    ),
+    dutyRoster: v.array(
+      v.object({
+        dayOfWeek: v.number(), // 1 = Thứ 2 ... 6 = Thứ 7
+        groupName: v.string(),
+        note: v.optional(v.string()),
+      })
+    ),
+  }).index("by_key", ["key"]),
+  exams: defineTable({
+    title: v.string(),
+    subject: v.optional(v.string()),
+    examAt: v.number(),
+    note: v.optional(v.string()),
+    createdBy: v.id("users"),
+  }).index("by_examAt", ["examAt"]),
 });

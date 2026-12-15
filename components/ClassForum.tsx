@@ -13,6 +13,10 @@ import { Lightbox, type LightboxItem } from "@/components/Lightbox";
 import { MembersDirectory } from "@/components/MembersDirectory";
 import { SectionBoundary } from "@/components/SectionBoundary";
 import { TimelineEvents } from "@/components/TimelineEvents";
+import { TodayBanner } from "@/components/TodayBanner";
+import { StudyHub } from "@/components/StudyHub";
+import { ConfessionsWall } from "@/components/ConfessionsWall";
+import { ClassPolls } from "@/components/ClassPolls";
 import {
   classifyAllowedUploadMime,
   isAllowedImageMime,
@@ -20,6 +24,9 @@ import {
   safeYouTubeUrl,
 } from "@/lib/security";
 import {
+  BarChart3,
+  BookOpenCheck,
+  HeartHandshake,
   LayoutGrid,
   Images,
   CalendarDays,
@@ -48,7 +55,16 @@ import {
 } from "lucide-react";
 
 type Kind = "post" | "album" | "event";
-type Tab = "all" | "album" | "event" | "members" | "mine" | "admin";
+type Tab =
+  | "all"
+  | "album"
+  | "event"
+  | "study"
+  | "confessions"
+  | "polls"
+  | "members"
+  | "mine"
+  | "admin";
 type ViewMode = "landing" | "forum";
 type ThemeMode = "dark" | "light";
 type ReactionKind = "heart" | "haha" | "fire" | "memory";
@@ -57,6 +73,9 @@ type ClassSettings = FunctionReturnType<typeof api.forum.getSettings>;
 
 const navItems = [
   { id: "all", label: "Bảng tin", icon: LayoutGrid },
+  { id: "study", label: "Học tập", icon: BookOpenCheck },
+  { id: "confessions", label: "Lưu bút", icon: HeartHandshake },
+  { id: "polls", label: "Bình chọn", icon: BarChart3 },
   { id: "album", label: "Album lớp", icon: Images },
   { id: "event", label: "Sự kiện & Timeline", icon: CalendarDays },
   { id: "members", label: "Thành viên", icon: Users },
@@ -193,9 +212,15 @@ export default function ClassForum({
           ? "Sự kiện & Dòng thời gian"
           : tab === "members"
             ? "Thành viên lớp"
-            : tab === "admin"
-              ? "Quản trị lớp"
-              : "Bảng tin lớp mình";
+            : tab === "study"
+              ? "Học tập & Lịch lớp"
+              : tab === "confessions"
+                ? "Lưu bút lớp 11/10"
+                : tab === "polls"
+                  ? "Bình chọn nhanh"
+                  : tab === "admin"
+                    ? "Quản trị lớp"
+                    : "Bảng tin lớp mình";
 
   const activeList = tab === "mine" ? myPosts : tab === "album" ? albumPosts : allPosts;
   const visible = activeList?.filter(p =>
@@ -455,6 +480,12 @@ export default function ClassForum({
               </section>
             )}
 
+            {tab === "all" && (
+              <SectionBoundary name="Hôm nay ở 11/10">
+                <TodayBanner onOpenStudy={() => navigate("study")} />
+              </SectionBoundary>
+            )}
+
             <section className="feed-section">
               <div className="section-heading">
                 <div>
@@ -462,16 +493,27 @@ export default function ClassForum({
                   <p>
                     {tab === "admin"
                       ? "Quản lý thành viên, kiểm duyệt và trang giới thiệu của lớp."
-                      : tab === "members"
-                        ? "Sổ mặt thành viên lớp 11/10 — nơi mỗi người có một góc giới thiệu riêng."
-                        : tab === "event"
-                          ? "Đếm ngược lịch hẹn sắp tới và trục dòng thời gian 2025–2028."
-                          : tab === "mine"
-                            ? "Những câu chuyện bạn đã đăng trong lớp."
-                            : "Chuyện mới, kỷ niệm mới — từ những người bạn quen."}
+                      : tab === "study"
+                        ? "Thời khóa biểu Thứ 2 – Thứ 7, lịch trực nhật theo tổ và đếm ngược ngày thi."
+                        : tab === "confessions"
+                          ? "Gửi lời cảm ơn, kỷ niệm hoặc tâm sự ẩn danh (được Admin duyệt trước khi hiện)."
+                          : tab === "polls"
+                            ? "Lấy ý kiến nhanh của cả lớp với kết quả real-time ẩn danh."
+                            : tab === "members"
+                              ? "Sổ mặt thành viên lớp 11/10 — nơi mỗi người có một góc giới thiệu riêng."
+                              : tab === "event"
+                                ? "Đếm ngược lịch hẹn sắp tới và trục dòng thời gian 2025–2028."
+                                : tab === "mine"
+                                  ? "Những câu chuyện bạn đã đăng trong lớp."
+                                  : "Chuyện mới, kỷ niệm mới — từ những người bạn quen."}
                   </p>
                 </div>
-                {member && tab !== "admin" && tab !== "members" && (
+                {member &&
+                  tab !== "admin" &&
+                  tab !== "members" &&
+                  tab !== "study" &&
+                  tab !== "confessions" &&
+                  tab !== "polls" && (
                   <button
                     type="button"
                     className="button button-primary"
@@ -496,6 +538,28 @@ export default function ClassForum({
                       }
                     }
                     notify={setNotice}
+                  />
+                </SectionBoundary>
+              ) : tab === "study" ? (
+                <SectionBoundary name="Học tập & Lịch lớp">
+                  <StudyHub isAdmin={me?.role === "admin"} onNotify={setNotice} />
+                </SectionBoundary>
+              ) : tab === "confessions" ? (
+                <SectionBoundary name="Lưu bút lớp">
+                  <ConfessionsWall
+                    canContribute={Boolean(member)}
+                    isAdmin={me?.role === "admin"}
+                    isLoggedIn={Boolean(me)}
+                    onNotify={setNotice}
+                  />
+                </SectionBoundary>
+              ) : tab === "polls" ? (
+                <SectionBoundary name="Bình chọn nhanh">
+                  <ClassPolls
+                    canContribute={Boolean(member)}
+                    isAdmin={me?.role === "admin"}
+                    isLoggedIn={Boolean(me)}
+                    onNotify={setNotice}
                   />
                 </SectionBoundary>
               ) : tab === "members" ? (
@@ -1422,8 +1486,10 @@ function Admin({
 }) {
   const queue = useQuery(api.forum.adminQueue, {});
   const requests = useQuery(api.forum.listJoinRequests, {});
+  const pendingConfessions = useQuery(api.engagement.listPendingConfessions, {});
   const reviewPost = useMutation(api.forum.reviewPost);
   const reviewMember = useMutation(api.forum.reviewMembership);
+  const reviewConfession = useMutation(api.engagement.reviewConfession);
   const update = useMutation(api.forum.updateSettings);
   const generate = useMutation(api.forum.generateUploadUrl);
   const register = useMutation(api.forum.registerUpload);
@@ -1579,6 +1645,51 @@ function Admin({
                 run(() => reviewPost({ postId: p._id, approve: false, reason }))
               }
             />
+          ))}
+        </>
+      )}
+
+      {pendingConfessions && pendingConfessions.length > 0 && (
+        <>
+          <h3>Lưu bút chờ duyệt ({pendingConfessions.length})</h3>
+          {pendingConfessions.map(c => (
+            <div key={c._id} className="review-card">
+              <div>
+                <strong>
+                  {c.submittedByLabel}
+                  {c.toLabel ? ` → ${c.toLabel}` : ""}
+                </strong>
+                <p>{c.content}</p>
+              </div>
+              <div className="review-actions">
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() => reviewConfession({ confessionId: c._id, decision: "approved" }))
+                  }
+                >
+                  Duyệt đăng
+                </button>
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() =>
+                      reviewConfession({
+                        confessionId: c._id,
+                        decision: "rejected",
+                        rejectionReason: "Nội dung chưa phù hợp với bảng lưu bút lớp.",
+                      }),
+                    )
+                  }
+                >
+                  Từ chối
+                </button>
+              </div>
+            </div>
           ))}
         </>
       )}

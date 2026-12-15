@@ -10,6 +10,7 @@
 
 import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
+import type * as engagement from "../engagement.js";
 import type * as files from "../files.js";
 import type * as forum from "../forum.js";
 import type * as seed from "../seed.js";
@@ -25,6 +26,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   crons: typeof crons;
+  engagement: typeof engagement;
   files: typeof files;
   forum: typeof forum;
   seed: typeof seed;

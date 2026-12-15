@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ClassLogo } from "./ClassLogo";
-import { evaluateChoreography } from "./dragon/celestialPoses";
 import { CelestialDragonStage } from "./dragon/CelestialDragonStage";
 import { DragonLab } from "./dragon/DragonLab";
 import { DragonProgress } from "./dragon/DragonProgress";
@@ -25,14 +24,16 @@ export interface DragonLoaderProps {
 }
 
 /**
- * CELESTIAL DRAGON — The Guardian of Memories.
+ * CELESTIAL DESCENT — The Guardian Awakens.
  *
- * Orchestrates:
- * - Asset-first 2.5D Weighted-Mesh Skeletal Dragon (`CelestialDragonStage`)
- * - Decoupled authored pose-to-pose choreography (`celestialPoses.ts` + `celestialRig.ts`)
- * - Explicit state machine (`initializing -> loading -> completing -> transitioning -> settled`)
- * - Clean dissolution into the landing page (0 permanent post-intro animation loops)
- * - Accessible skip (`>= 44×44px`, Escape key), reduced-motion, and focus restoration
+ * Five-act cinematic summoning sequence built on the existing AAA 2.5D weighted-mesh dragon:
+ * - Act I (Starlight): Distant star ignites high in a midnight-blue celestial sky.
+ * - Act II (Skyfall): Accelerating golden shooting star dives diagonally with historical trail.
+ * - Act III (Manifest): Sculpted bronze-gold dragon emerges head-first along the same trajectory.
+ * - Act IV (Serpentine Rail Flight): Banks into the real DOM progress rail, weaves above/below
+ *   with per-triangle far/near depth occlusion around the unified leading pearl, and hovers if stalled.
+ * - Act V (Ascension & Dissolve): Captures live flight kinematics (zero snap), rises skyward,
+ *   and dissolves cleanly into the landing page with zero permanent post-intro loops.
  */
 export function DragonLoader({
   classNameLabel = "11/10",
@@ -48,11 +49,16 @@ export function DragonLoader({
     showCurtain,
     progress,
     isMobile,
+    canvasActive,
+    setCanvasActive,
     isDevLab,
     isDevTransitionPreview,
     stageRef,
     progressRef,
-    stageContainerRef,
+    railTrackRef,
+    curtainRef,
+    handleLayoutChange,
+    handleAssetError,
     skip,
   } = useDragonAnimation({
     isAppReady,
@@ -78,7 +84,7 @@ export function DragonLoader({
     wasCurtainVisible.current = showCurtain;
   }, [showCurtain]);
 
-  // Escape key immediately skips while curtain is active
+  // Escape key immediately skips during any cinematic act
   useEffect(() => {
     if (!showCurtain) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -91,23 +97,12 @@ export function DragonLoader({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showCurtain, skip]);
 
-  const initialPose = useMemo(
-    () =>
-      evaluateChoreography({
-        timeSec: 0,
-        mode: "intro",
-        ascensionT: 0,
-        flightDrift: 0,
-      }).pose,
-    [],
-  );
-
-  // Dev-only Phase 10 Visual Development Laboratory (stripped in production)
+  // Dev-only Director's Visual Laboratory (`?dragonLab=1`, stripped in production)
   if (process.env.NODE_ENV !== "production" && isDevLab) {
     return <DragonLab onExit={skip} />;
   }
 
-  // Phase 9: Once settled, unmount completely — clean landing page with zero lingering loops
+  // Once settled, unmount completely — clean landing page with zero lingering loops
   if (!showCurtain) {
     return null;
   }
@@ -121,6 +116,7 @@ export function DragonLoader({
 
   return (
     <div
+      ref={curtainRef}
       className={`imperial-curtain ${state === "transitioning" ? "is-transitioning" : ""}`}
       data-dragon-state={state}
       data-preview-transition={isDevTransitionPreview ? "true" : undefined}
@@ -128,40 +124,44 @@ export function DragonLoader({
       aria-modal="true"
       aria-label={`Màn hình mở đầu Lớp ${classNameLabel}`}
     >
-      {/* Subtle atmospheric obsidian ink mist */}
-      <div className="imperial-mist-layer" aria-hidden="true" />
+      {/* Full-Screen Shared Cinematic Coordinate Canvas (Sky -> Far Dragon -> Rail & Pearl -> Near Dragon) */}
+      <CelestialDragonStage
+        ref={stageRef}
+        isMobile={isMobile}
+        railElementRef={railTrackRef}
+        onLayoutChange={handleLayoutChange}
+        onCanvasActiveChange={setCanvasActive}
+        onAssetError={handleAssetError}
+      />
 
-      <div ref={stageContainerRef} className="imperial-curtain-shell">
-        {/* Top Brand Crest & Editorial Typography */}
+      {/* Quiet Editorial Foreground Chrome — recedes cleanly so the Celestial Descent commands the viewport */}
+      <div className="imperial-curtain-chrome">
         <header className="imperial-header">
-          <span className="imperial-eyebrow">Không gian ký ức</span>
           <div className="imperial-brand-row">
             <ClassLogo size="md" alt={`Logo lớp ${classNameLabel}`} interactive={false} />
             <div className="imperial-brand-copy">
               <h1 className="imperial-brand-title">Lớp {classNameLabel}</h1>
               <span className="imperial-brand-sub">
-                {schoolName} · <span className="imperial-nowrap">Niên khóa {cohort}</span>
+                <span>{schoolName}</span>
+                <span className="imperial-sub-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="imperial-nowrap">Niên khóa {cohort}</span>
               </span>
             </div>
           </div>
         </header>
 
-        {/* Main Visual Subject: AAA 2.5D Weighted-Mesh Celestial Dragon */}
-        <div className="imperial-dragon-stage">
-          <CelestialDragonStage
-            ref={stageRef}
-            isMobile={isMobile}
-            initialPose={initialPose}
+        <div className="imperial-rail-anchor">
+          <DragonProgress
+            ref={progressRef}
+            initialProgress={progress}
+            isIndeterminate={!isAppReady}
+            statusLabel={statusLabel}
+            railTrackRef={railTrackRef}
+            canvasHandlesRail={canvasActive}
           />
         </div>
-
-        {/* Minimal Imperial-Gold Progress Rail */}
-        <DragonProgress
-          ref={progressRef}
-          initialProgress={progress}
-          isIndeterminate={!isAppReady}
-          statusLabel={statusLabel}
-        />
       </div>
 
       {/* Accessible Skip Control — strictly outside role="progressbar", >= 44x44px */}

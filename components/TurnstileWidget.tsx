@@ -41,7 +41,7 @@ export function TurnstileWidget({ siteKey, onToken }: TurnstileWidgetProps) {
 
     const mount = () => {
       if (cancelled || !containerRef.current || !window.turnstile) return;
-      containerRef.current.innerHTML = "";
+      containerRef.current.replaceChildren();
       widgetId = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         theme: "auto",

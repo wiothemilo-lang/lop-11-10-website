@@ -18,6 +18,7 @@ import { TodayBanner } from "@/components/TodayBanner";
 import { StudyHub } from "@/components/StudyHub";
 import { ConfessionsWall } from "@/components/ConfessionsWall";
 import { ClassPolls } from "@/components/ClassPolls";
+import { AdminModeration } from "@/components/AdminModeration";
 import {
   classifyAllowedUploadMime,
   isAllowedImageMime,
@@ -889,7 +890,7 @@ function PostCard({
         </div>
         {post.status !== "approved" && (
           <span className={`status-tag ${post.status}`}>
-            {post.status === "pending" ? "Chờ duyệt" : "Đã ẩn"}
+            {post.status === "pending" ? "Chờ duyệt" : "Đã trả lại hoặc ẩn"}
           </span>
         )}
       </header>
@@ -1031,7 +1032,7 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
         eventAt: kind === "event" ? new Date(`${eventAt}+07:00`).getTime() : undefined,
         eventLocation: kind === "event" ? location : undefined,
       });
-      notify("Đã đăng bài lên bảng tin lớp!");
+      notify("Đã gửi bài. Bạn có thể xem trạng thái trong Bài viết của mình.");
       close();
     } catch (e) {
       setError(formatError(e));
@@ -1044,7 +1045,7 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
     <Dialog title="Kể một câu chuyện" close={busy ? () => {} : close}>
       <form onSubmit={submit} className="form-stack">
         <p className="muted">
-          Chia sẻ trực tiếp với cả lớp 11/10. Bài viết sẽ hiển thị ngay trên bảng tin.
+          Bài viết sẽ hiển thị trên bảng tin sau khi quản trị viên duyệt.
         </p>
         <label>
           Loại bài
@@ -1128,7 +1129,7 @@ function Composer({ close, notify }: { close: () => void; notify: (s: string) =>
         )}
         <button className="button button-primary" disabled={busy} type="submit">
           {busy ? <LoaderCircle size={17} className="spin" /> : <Send size={17} />}
-          <span>{busy ? "Đang đăng…" : "Đăng bài ngay"}</span>
+          <span>{busy ? "Đang gửi…" : "Gửi duyệt"}</span>
         </button>
       </form>
     </Dialog>
@@ -1262,7 +1263,7 @@ function PostDetail({
               e.preventDefault();
               setBusy(true);
               try {
-                await hidePost({ postId: post._id, reason: hideReason });
+                await hidePost({ postId: post._id, reason: hideReason, expectedRevision: post.revision });
                 notify("Đã ẩn bài viết khỏi bảng tin công khai.");
                 close();
               } catch (e) {
@@ -1296,8 +1297,8 @@ function PostDetail({
               setBusy(true);
               try {
                 await edit({ postId: post._id, title: editTitle, body: editBody });
-                notify("Đã cập nhật bài viết.");
-                setEditing(false);
+                notify("Đã gửi bản chỉnh sửa để quản trị viên duyệt lại.");
+                close();
               } catch (e) {
                 notify(formatError(e));
               } finally {
@@ -1495,19 +1496,13 @@ function PostDetail({
   );
 }
 
-function Admin({
+function AdminSettings({
   settings,
   notify,
 }: {
   settings: ClassSettings;
   notify: (s: string) => void;
 }) {
-  const queue = useQuery(api.forum.adminQueue, {});
-  const requests = useQuery(api.forum.listJoinRequests, {});
-  const pendingConfessions = useQuery(api.engagement.listPendingConfessions, {});
-  const reviewPost = useMutation(api.forum.reviewPost);
-  const reviewMember = useMutation(api.forum.reviewMembership);
-  const reviewConfession = useMutation(api.engagement.reviewConfession);
   const update = useMutation(api.forum.updateSettings);
   const generate = useMutation(api.forum.generateUploadUrl);
   const register = useMutation(api.forum.registerUpload);
@@ -1620,98 +1615,6 @@ function Admin({
   }
 
   return (
-    <div className="admin-stack">
-      <h3>Thành viên chờ xác nhận ({requests?.length ?? 0})</h3>
-      {requests?.length === 0 && <p className="muted">Chưa có yêu cầu mới.</p>}
-      {requests?.map(r => (
-        <div className="review-row" key={r._id}>
-          <div>
-            <strong>{r.name}</strong>
-            <p>{r.message ?? "Xin tham gia lớp"}</p>
-          </div>
-          <div className="review-actions">
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={busy}
-              onClick={() => run(() => reviewMember({ requestId: r._id, approve: true }))}
-            >
-              Xác nhận
-            </button>
-            <button
-              type="button"
-              className="button button-quiet"
-              disabled={busy}
-              onClick={() => run(() => reviewMember({ requestId: r._id, approve: false }))}
-            >
-              Từ chối
-            </button>
-          </div>
-        </div>
-      ))}
-
-      {queue && queue.length > 0 && (
-        <>
-          <h3>Bài viết chờ duyệt lại ({queue.length})</h3>
-          {queue.map(p => (
-            <ReviewItem
-              key={p._id}
-              post={p}
-              busy={busy}
-              approve={() => run(() => reviewPost({ postId: p._id, approve: true }))}
-              reject={reason =>
-                run(() => reviewPost({ postId: p._id, approve: false, reason }))
-              }
-            />
-          ))}
-        </>
-      )}
-
-      {pendingConfessions && pendingConfessions.length > 0 && (
-        <>
-          <h3>Lưu bút chờ duyệt ({pendingConfessions.length})</h3>
-          {pendingConfessions.map(c => (
-            <div key={c._id} className="review-card">
-              <div>
-                <strong>
-                  {c.submittedByLabel}
-                  {c.toLabel ? ` → ${c.toLabel}` : ""}
-                </strong>
-                <p>{c.content}</p>
-              </div>
-              <div className="review-actions">
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(() => reviewConfession({ confessionId: c._id, decision: "approved" }))
-                  }
-                >
-                  Duyệt đăng
-                </button>
-                <button
-                  type="button"
-                  className="button button-quiet"
-                  disabled={busy}
-                  onClick={() =>
-                    run(() =>
-                      reviewConfession({
-                        confessionId: c._id,
-                        decision: "rejected",
-                        rejectionReason: "Nội dung chưa phù hợp với bảng lưu bút lớp.",
-                      }),
-                    )
-                  }
-                >
-                  Từ chối
-                </button>
-              </div>
-            </div>
-          ))}
-        </>
-      )}
-
       <form
         className="form-stack settings-form"
         onSubmit={e => {
@@ -1722,7 +1625,6 @@ function Admin({
               schoolName: school,
               cohort,
               introText,
-              featuredMediaIds: featured.map(f => f._id),
             }),
           );
         }}
@@ -1850,70 +1752,9 @@ function Admin({
           Lưu thông tin
         </button>
       </form>
-    </div>
   );
 }
 
-function ReviewItem({
-  post,
-  busy,
-  approve,
-  reject,
-}: {
-  post: Post;
-  busy: boolean;
-  approve: () => void;
-  reject: (r: string) => void;
-}) {
-  const [reason, setReason] = useState("");
-  const safeYoutubeHref = safeYouTubeUrl(post.youtubeUrl);
-  return (
-    <article className="review-post">
-      <small>
-        {post.authorName} · {formatDate(post._creationTime)}
-      </small>
-      <h3>{post.title}</h3>
-      <p className="preserve-lines">{post.body}</p>
-      {post.media.map(m => {
-        const safeSrc = safeMediaUrl(m.url);
-        if (!safeSrc) return null;
-        return m.type === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="review-media" key={m._id} src={safeSrc} alt={post.title} />
-        ) : (
-          <video key={m._id} className="review-media" src={safeSrc} controls preload="none" />
-        );
-      })}
-      {safeYoutubeHref && (
-        <a href={safeYoutubeHref} rel="noopener noreferrer" target="_blank">
-          Xem link YouTube
-        </a>
-      )}
-      <input
-        aria-label="Lý do từ chối"
-        placeholder="Góp ý nếu bài cần chỉnh sửa…"
-        value={reason}
-        onChange={e => setReason(e.target.value)}
-      />
-      <div className="review-actions">
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={busy}
-          onClick={approve}
-        >
-          <Check size={16} />
-          <span>Duyệt bài</span>
-        </button>
-        <button
-          type="button"
-          className="button button-outline"
-          disabled={busy || !reason.trim()}
-          onClick={() => reject(reason)}
-        >
-          Yêu cầu chỉnh sửa
-        </button>
-      </div>
-    </article>
-  );
+function Admin({ settings, notify }: { settings: ClassSettings; notify: (message: string) => void }) {
+  return <AdminModeration notify={notify} settings={<AdminSettings settings={settings} notify={notify} />} />;
 }

@@ -6,7 +6,7 @@ import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { components } from "./_generated/api";
 import { mediaType, postKind, postStatus, role, membershipStatus, reactionKind } from "./schema";
-import { isConfiguredAdminUsername } from "./users";
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 
 const defaults = {
   className: "11/10",
@@ -92,6 +92,7 @@ const postView = v.object({
   authorName: v.string(),
   authorImage: v.optional(v.string()),
   isMine: v.boolean(),
+  revision: v.number(),
   media: v.array(mediaView),
   youtubeUrl: v.optional(v.string()),
   eventAt: v.optional(v.number()),
@@ -363,6 +364,7 @@ async function viewPost(
     authorName: sanitizeDisplayName(author?.name, "Thành viên"),
     ...(authorImage ? { authorImage } : {}),
     isMine: Boolean(viewerId && viewerId === post.authorId),
+    revision: post.revision ?? 0,
     media,
     ...(youtubeUrl ? { youtubeUrl } : {}),
     ...(post.eventAt !== undefined ? { eventAt: post.eventAt } : {}),
@@ -391,6 +393,10 @@ export const getSettings = query({
     for (const id of (doc?.featuredMediaIds ?? []).slice(0, 8)) {
       const item = await ctx.db.get("media", id);
       if (item && item.type === "image") {
+        if (item.postId) {
+          const post = await ctx.db.get("posts", item.postId);
+          if (post?.status !== "approved") continue;
+        }
         const file = await ctx.db.system.get("_storage", item.storageId);
         if (file && ALLOWED_IMAGE_MIMES.has((file.contentType ?? "").toLowerCase())) {
           const url = await ctx.storage.getUrl(item.storageId);
@@ -409,10 +415,11 @@ export const getSettings = query({
 });
 export const getAuthStatus = query({
   args: {},
-  returns: v.object({ googleConfigured: v.boolean(), passwordEnabled: v.boolean() }),
+  returns: v.object({ googleConfigured: v.boolean(), passwordEnabled: v.boolean(), signupChallengeRequired: v.boolean() }),
   handler: async () => ({
     googleConfigured: Boolean(env.AUTH_GOOGLE_CLIENT_ID && env.AUTH_GOOGLE_CLIENT_SECRET),
     passwordEnabled: true,
+    signupChallengeRequired: Boolean(env.TURNSTILE_SECRET_KEY?.trim()),
   }),
 });
 export const me = query({
@@ -523,7 +530,8 @@ export const createPost = mutation({
       title,
       body,
       kind: args.kind,
-      status: "approved",
+      status: "pending",
+      revision: 1,
       mediaIds,
       ...(youtubeUrl ? { youtubeUrl } : {}),
       ...(eventAt !== undefined ? { eventAt } : {}),
@@ -579,29 +587,72 @@ export const adminQueue = query({
     return await Promise.all(posts.map(post => viewPost(ctx, post)));
   },
 });
+export const listModerationPosts = query({
+  args: { status: postStatus, kind: v.optional(postKind), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(postView),
+  handler: async (ctx, { status, kind, paginationOpts }) => {
+    await requireAdmin(ctx);
+    if (!Number.isInteger(paginationOpts.numItems) || paginationOpts.numItems < 1 || paginationOpts.numItems > 20) {
+      throw new ConvexError("Mỗi trang hiển thị tối đa 20 bài.");
+    }
+    const posts = kind
+      ? ctx.db.query("posts").withIndex("by_status_and_kind", q => q.eq("status", status).eq("kind", kind))
+      : ctx.db.query("posts").withIndex("by_status", q => q.eq("status", status));
+    const result = await posts.order(status === "pending" ? "asc" : "desc").paginate(paginationOpts);
+    return { ...result, page: await Promise.all(result.page.map(post => viewPost(ctx, post))) };
+  },
+});
+
 export const reviewPost = mutation({
-  args: { postId: v.id("posts"), approve: v.boolean(), reason: v.optional(v.string()) },
+  args: {
+    postId: v.id("posts"),
+    approve: v.boolean(),
+    reason: v.optional(v.string()),
+    expectedRevision: v.number(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const reviewer = await requireAdmin(ctx);
     const post = await ctx.db.get("posts", args.postId);
-    if (!post || post.status !== "pending") throw new ConvexError("Bài viết không còn trong hàng chờ.");
-    if (args.approve) {
-      await ctx.db.patch("posts", args.postId, {
-        status: "approved",
-        reviewedAt: Date.now(),
-        rejectionReason: undefined,
-      });
-    } else {
-      const reason = cleanOptional(args.reason, 500, "Lý do", { multiline: true });
-      if (!reason) throw new ConvexError("Hãy nêu lý do để người viết có thể chỉnh sửa.");
-      await ctx.db.patch("posts", args.postId, {
-        status: "rejected",
-        reviewedAt: Date.now(),
-        rejectionReason: reason,
-      });
+    if (!post || post.status !== "pending") {
+      throw new ConvexError("Bài viết không còn trong hàng chờ.");
     }
+    if ((post.revision ?? 0) !== args.expectedRevision) {
+      throw new ConvexError("Nội dung đã thay đổi. Hãy xem lại bài trước khi duyệt.");
+    }
+    const reason = args.approve ? undefined : cleanOptional(args.reason, 500, "Lý do", { multiline: true });
+    if (!args.approve && !reason) {
+      throw new ConvexError("Hãy nêu lý do để người viết có thể chỉnh sửa.");
+    }
+    const status = args.approve ? "approved" : "rejected";
+    await ctx.db.patch("posts", post._id, { status, reviewedAt: Date.now(), rejectionReason: reason });
+    await ctx.db.insert("postModeration", {
+      postId: post._id, reviewerId: reviewer._id, title: post.title, decision: status, reason,
+    });
     return null;
+  },
+});
+
+export const listPostModeration = query({
+  args: {},
+  returns: v.array(v.object({
+    _id: v.id("postModeration"), _creationTime: v.number(), title: v.string(),
+    reviewer: v.string(), decision: v.union(v.literal("approved"), v.literal("rejected"), v.literal("hidden")),
+    reason: v.optional(v.string()),
+  })),
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    const actions = await ctx.db.query("postModeration").order("desc").take(30);
+    return await Promise.all(actions.map(async action => {
+      const reviewer = await ctx.db.get("users", action.reviewerId);
+      return {
+        _id: action._id, _creationTime: action._creationTime,
+        title: action.title,
+        reviewer: sanitizeDisplayName(reviewer?.name, "Quản trị viên"),
+        decision: action.decision,
+        ...(action.reason ? { reason: action.reason } : {}),
+      };
+    }));
   },
 });
 export const listJoinRequests = query({
@@ -676,6 +727,12 @@ export const updateSettings = mutation({
         const item = await ctx.db.get("media", id);
         if (!item || item.type !== "image") {
           throw new ConvexError("Chỉ có thể chọn tệp ảnh hợp lệ làm ảnh đại diện lớp.");
+        }
+        if (item.postId) {
+          const post = await ctx.db.get("posts", item.postId);
+          if (post?.status !== "approved") {
+            throw new ConvexError("Ảnh thuộc bài chưa công khai không thể đưa lên trang giới thiệu.");
+          }
         }
         const file = await ctx.db.system.get("_storage", item.storageId);
         if (!file || !ALLOWED_IMAGE_MIMES.has((file.contentType ?? "").toLowerCase())) {
@@ -827,15 +884,13 @@ export const editPost = mutation({
       throw new ConvexError("Bạn không có quyền sửa bài viết này.");
     }
     await limiter.limit(ctx, "edits", { key: user._id, throws: true });
-    // Approved posts stay live on edit; posts hidden/rejected by admin require re-review unless edited by admin.
-    const nextStatus =
-      post.status === "rejected" && user.role !== "admin" ? "pending" : "approved";
     await ctx.db.patch("posts", post._id, {
       title: clean(args.title, 160, "Tiêu đề"),
       body: clean(args.body, 10000, "Nội dung", { multiline: true }),
-      status: nextStatus,
+      status: "pending",
+      revision: (post.revision ?? 0) + 1,
       rejectionReason: undefined,
-      reviewedAt: nextStatus === "approved" ? Date.now() : undefined,
+      reviewedAt: undefined,
     });
     return null;
   },
@@ -930,27 +985,11 @@ export const updateProfile = mutation({
     const bio = cleanOptional(args.bio, 240, "Châm ngôn / giới thiệu", { multiline: true });
     const classRole = cleanOptional(args.classRole, 60, "Tổ / vai trò trong lớp");
 
-    // Also check if this account's verified username matches ADMIN_USERNAME (e.g. right after sign-up).
-    let promoteAdmin = false;
-    if (user.role !== "admin") {
-      try {
-        const username = await ctx.runQuery(components.authUsername.public.getUsername, {
-          userId: user._id,
-        });
-        if (isConfiguredAdminUsername(username, env.ADMIN_USERNAME)) {
-          promoteAdmin = true;
-        }
-      } catch {
-        // Ignore if username component is not registered in isolated unit tests.
-      }
-    }
-
     await ctx.db.patch("users", user._id, {
       name,
       nickname,
       bio,
       classRole,
-      ...(promoteAdmin ? { role: "admin" as const, membershipStatus: "approved" as const } : {}),
     });
     return null;
   },
@@ -1050,17 +1089,23 @@ export const deletePost = mutation({
 });
 
 export const hidePost = mutation({
-  args: { postId: v.id("posts"), reason: v.string() },
+  args: { postId: v.id("posts"), reason: v.string(), expectedRevision: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const reviewer = await requireAdmin(ctx);
     const post = await ctx.db.get("posts", args.postId);
-    if (!post) throw new ConvexError("Không tìm thấy bài viết.");
+    if (!post || post.status !== "approved") throw new ConvexError("Bài viết hiện không công khai.");
+    if (args.expectedRevision !== undefined && (post.revision ?? 0) !== args.expectedRevision) {
+      throw new ConvexError("Nội dung đã thay đổi. Hãy xem lại bài trước khi ẩn.");
+    }
     const reason = clean(args.reason, 500, "Lý do ẩn bài", { multiline: true });
     await ctx.db.patch("posts", post._id, {
       status: "rejected",
       rejectionReason: reason,
       reviewedAt: Date.now(),
+    });
+    await ctx.db.insert("postModeration", {
+      postId: post._id, reviewerId: reviewer._id, title: post.title, decision: "hidden", reason,
     });
     return null;
   },

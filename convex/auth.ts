@@ -1,8 +1,12 @@
+import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
+import { ConvexError, v } from "convex/values";
+import { validateLoginUsername } from "../lib/security";
+import { verifyTurnstileToken } from "../lib/turnstile";
 import { setupConvexAuth } from "@convex-dev/auth/server";
 import { setupGoogle } from "@convex-dev/auth/methods/google/server";
-import { setupUsernamePassword } from "@convex-dev/auth/methods/username-password/server";
+import { setupUsernamePassword, type SignUpResult } from "@convex-dev/auth/methods/username-password/server";
 import { components, internal } from "./_generated/api";
-import { env } from "./_generated/server";
+import { action, env, mutation, internalMutation, type MutationCtx } from "./_generated/server";
 
 const DEFAULT_DEV_ORIGIN = "http://localhost:3000";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -93,14 +97,125 @@ export const { startSignInWithGoogle, completeSignInWithGoogle } = setupGoogle(a
   onSignIn: internal.users.onSignIn,
 });
 
-export const {
-  signUpWithUsernamePassword,
-  signInWithUsernamePassword,
-  changePassword,
-} = setupUsernamePassword(auth, {
+const passwordAuth = setupUsernamePassword(auth, {
   component: components.authPassword,
   usernameComponent: components.authUsername,
 }).attachUserCallbacks({
   createUser: internal.users.createUserPassword,
   onSignIn: internal.users.onSignInPassword,
+});
+
+export const { signInWithUsernamePassword, changePassword } = passwordAuth;
+
+const signupLimiter = new RateLimiter(components.rateLimiter, {
+  verification: { kind: "token bucket", rate: 60, period: MINUTE },
+  unverifiedSignup: { kind: "token bucket", rate: 12, period: MINUTE },
+});
+
+export const limitSignupVerification = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async ctx => {
+    await signupLimiter.limit(ctx, "verification", { throws: true });
+    return null;
+  },
+});
+
+export const saveSignupCheck = internalMutation({
+  args: { token: v.string(), username: v.string(), challengeDigest: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { token, username, challengeDigest }) => {
+    const previous = await ctx.db.query("signupChecks")
+      .withIndex("by_challengeDigest", q => q.eq("challengeDigest", challengeDigest)).unique();
+    if (previous) throw new ConvexError("Xác minh này đã được sử dụng.");
+    await ctx.db.insert("signupChecks", { token, username, challengeDigest, expiresAt: Date.now() + 120_000, purgeAt: Date.now() + 360_000 });
+    return null;
+  },
+});
+
+export const verifySignupChallenge = action({
+  args: { username: v.string(), challenge: v.string() },
+  returns: v.string(),
+  handler: async (ctx, { username, challenge }) => {
+    const result = validateLoginUsername(username);
+    if (!result.ok) throw new ConvexError(result.error);
+    const secret = env.TURNSTILE_SECRET_KEY?.trim();
+    if (!secret) throw new ConvexError("Xác minh đăng ký chưa được cấu hình.");
+    await ctx.runMutation(internal.auth.limitSignupVerification, {});
+    const verification = await verifyTurnstileToken(challenge, undefined, secret);
+    if (!verification.success) {
+      throw new ConvexError("Không thể xác minh. Hãy thử lại.");
+    }
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(challenge.trim()));
+    const challengeDigest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+    const token = crypto.randomUUID();
+    await ctx.runMutation(internal.auth.saveSignupCheck, { token, username: result.username, challengeDigest });
+    return token;
+  },
+});
+
+const signupError = v.union(
+  v.object({ error: v.literal("USERNAME_TOO_SHORT"), minimumLength: v.number() }),
+  v.object({ error: v.literal("USERNAME_TOO_LONG"), maximumLength: v.number() }),
+  v.object({ error: v.literal("USERNAME_HAS_SURROUNDING_WHITESPACE") }),
+  v.object({ error: v.literal("USERNAME_HAS_INVALID_CHARACTERS") }),
+  v.object({ error: v.literal("USERNAME_TAKEN") }),
+  v.object({ error: v.literal("PASSWORD_TOO_SHORT"), minimumLength: v.number() }),
+  v.object({ error: v.literal("PASSWORD_TOO_LONG"), maximumLength: v.number() }),
+  v.object({ error: v.literal("PASSWORD_HAS_SURROUNDING_WHITESPACE") }),
+  v.object({ error: v.literal("PASSWORD_TOO_COMMON") }),
+);
+
+export const signUpWithUsernamePassword = mutation({
+  args: { username: v.string(), password: v.string(), signupToken: v.optional(v.string()) },
+  returns: v.union(
+    v.object({
+      status: v.literal("complete"),
+      tokens: v.object({
+        accessToken: v.string(), refreshToken: v.string(),
+        refreshTokenExpiresAt: v.number(), userId: v.string(),
+      }),
+    }),
+    v.object({ status: v.literal("error"), userError: signupError }),
+  ),
+  handler: async (ctx, { username, password, signupToken }) => {
+    const result = validateLoginUsername(username);
+    if (!result.ok) {
+      return { status: "error" as const, userError: { error: "USERNAME_HAS_INVALID_CHARACTERS" as const } };
+    }
+    if (env.TURNSTILE_SECRET_KEY?.trim()) {
+      if (!signupToken || signupToken.length !== 36) {
+        throw new ConvexError("Bạn cần hoàn tất xác minh đăng ký.");
+      }
+      const check = await ctx.db.query("signupChecks")
+        .withIndex("by_token", q => q.eq("token", signupToken)).unique();
+      if (!check || check.expiresAt <= Date.now() || check.username !== username) {
+        throw new ConvexError("Xác minh đăng ký đã hết hạn hoặc không hợp lệ.");
+      }
+      await ctx.db.patch("signupChecks", check._id, { expiresAt: 0 });
+    } else {
+      await signupLimiter.limit(ctx, "unverifiedSignup", { throws: true });
+    }
+
+    // Keep the library's account writes and ticket consumption in one transaction.
+    // Only this guarded wrapper is exported as a Convex function.
+    const { _handler } = passwordAuth.signUpWithUsernamePassword as unknown as {
+      _handler: (context: MutationCtx, credentials: { username: string; password: string }) => Promise<SignUpResult>;
+    };
+    return await _handler(ctx, { username, password });
+  },
+});
+
+export const clearExpiredSignupChecks = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async ctx => {
+    const checks = await ctx.db.query("signupChecks")
+      .withIndex("by_purgeAt", q => q.lte("purgeAt", Date.now())).take(200);
+    await Promise.all(checks.map(check => ctx.db.delete("signupChecks", check._id)));
+    if (checks.length === 200) {
+      await ctx.scheduler.runAfter(0, internal.auth.clearExpiredSignupChecks, {});
+    }
+    return null;
+  },
 });

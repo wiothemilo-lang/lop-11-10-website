@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { convexAuthNextjsProxy } from "@/lib/convexAuth";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
-// The forum is public: enforce an edge burst rate limit per IP (supporting
-// Cloudflare `cf-connecting-ip` and Vercel `x-forwarded-for`) and proactively
-// refresh valid sessions via httpOnly cookies without redirecting anonymous visitors.
+// Apply a per-instance burst limit and refresh sessions without redirecting visitors.
 export default convexAuthNextjsProxy(async request => {
   const ip = getClientIp(request);
   const rl = checkRateLimit("edge-page", ip, { limit: 120, windowMs: 60_000 });

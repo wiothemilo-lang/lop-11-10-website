@@ -1,6 +1,6 @@
 /**
  * Lightweight, memory-bounded sliding-window IP rate limiter for Next.js Edge/Node routes.
- * Recognizes Cloudflare (`cf-connecting-ip`) and Vercel (`x-forwarded-for`, `x-real-ip`) headers.
+ * Uses the client address supplied by Vercel ingress.
  */
 
 export interface RateLimitConfig {
@@ -53,22 +53,15 @@ function pruneStore(store: Map<string, Bucket>, now: number, windowMs: number) {
 }
 
 /**
- * Extracts the client IP address from standard Cloudflare / Vercel proxy headers.
+ * Only trust proxy headers on platforms that set them at ingress.
+ * Outside Vercel, use a shared fallback bucket until a trusted proxy is integrated.
  */
-export function getClientIp(request: Request): string {
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp && cfIp.length <= 64) return cfIp;
-
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp && realIp.length <= 64) return realIp;
-
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first && first.length <= 64) return first;
-  }
-
-  return "unknown";
+export function getClientIp(request: Request, isVercel = process.env.VERCEL === "1"): string {
+  if (!isVercel) return "unknown";
+  const forwarded = request.headers.get("x-vercel-forwarded-for")
+    ?? request.headers.get("x-forwarded-for");
+  const ip = forwarded?.split(",")[0]?.trim();
+  return ip && ip.length <= 64 && /^[0-9a-f:.]+$/i.test(ip) ? ip : "unknown";
 }
 
 /**

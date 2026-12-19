@@ -692,7 +692,7 @@ describe("Login username & auth JSON payload SQLi/NoSQLi hardening", () => {
 });
 
 describe("DDoS IP rate limiting & Cloudflare Turnstile verification", () => {
-  it("extracts Cloudflare CF-Connecting-IP and enforces sliding-window 429 rate limits", async () => {
+  it("uses Vercel ingress addresses and enforces sliding-window 429 rate limits", async () => {
     const { checkRateLimit, getClientIp, resetRateLimits } = await import("./rateLimit");
     const { withAuthSecurity } = await import("./serverAuth");
     const { verifyTurnstileToken } = await import("./turnstile");
@@ -704,7 +704,8 @@ describe("DDoS IP rate limiting & Cloudflare Turnstile verification", () => {
         "x-forwarded-for": "198.51.100.1, 10.0.0.1",
       },
     });
-    expect(getClientIp(cfReq)).toBe("203.0.113.42");
+    expect(getClientIp(cfReq, true)).toBe("198.51.100.1");
+    expect(getClientIp(cfReq, false)).toBe("unknown");
 
     // 3 requests allowed, 4th blocked with retryAfterSeconds >= 1
     expect(checkRateLimit("test-ns", "203.0.113.42", { limit: 3, windowMs: 60_000 }, 1000).allowed).toBe(true);

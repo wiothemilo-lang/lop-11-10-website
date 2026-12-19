@@ -31,7 +31,17 @@ export default defineSchema({
   }).index("by_role", ["role"]),
   settings: defineTable({ key: v.literal("class"), className: v.string(), schoolName: v.string(), cohort: v.string(), introText: v.optional(v.string()), featuredMediaIds: v.optional(v.array(v.id("media"))), mediaBytes: v.number(), videoBytes: v.number() }).index("by_key", ["key"]),
   membershipRequests: defineTable({ userId: v.id("users"), message: v.optional(v.string()), status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")) }).index("by_userId", ["userId"]).index("by_status", ["status"]),
-  posts: defineTable({ authorId: v.id("users"), title: v.string(), body: v.string(), kind: postKind, status: postStatus, mediaIds: v.array(v.id("media")), youtubeUrl: v.optional(v.string()), eventAt: v.optional(v.number()), eventLocation: v.optional(v.string()), rejectionReason: v.optional(v.string()), reviewedAt: v.optional(v.number()) }).index("by_status", ["status"]).index("by_status_and_kind", ["status", "kind"]).index("by_authorId", ["authorId"]),
+  posts: defineTable({ authorId: v.id("users"), title: v.string(), body: v.string(), kind: postKind, status: postStatus, revision: v.optional(v.number()), mediaIds: v.array(v.id("media")), youtubeUrl: v.optional(v.string()), eventAt: v.optional(v.number()), eventLocation: v.optional(v.string()), rejectionReason: v.optional(v.string()), reviewedAt: v.optional(v.number()) }).index("by_status", ["status"]).index("by_status_and_kind", ["status", "kind"]).index("by_authorId", ["authorId"]),
+  postModeration: defineTable({
+    postId: v.id("posts"),
+    reviewerId: v.id("users"),
+    title: v.string(),
+    decision: v.union(v.literal("approved"), v.literal("rejected"), v.literal("hidden")),
+    reason: v.optional(v.string()),
+  }),
+  signupChecks: defineTable({
+    token: v.string(), username: v.string(), challengeDigest: v.string(), expiresAt: v.number(), purgeAt: v.number(),
+  }).index("by_purgeAt", ["purgeAt"]).index("by_token", ["token"]).index("by_challengeDigest", ["challengeDigest"]),
   media: defineTable({ ownerId: v.id("users"), storageId: v.id("_storage"), type: mediaType, size: v.number(), postId: v.optional(v.id("posts")) }).index("by_storageId", ["storageId"]).index("by_ownerId", ["ownerId"]),
   comments: defineTable({ postId: v.id("posts"), authorId: v.id("users"), body: v.string() }).index("by_postId", ["postId"]),
   reactions: defineTable({ postId: v.id("posts"), userId: v.id("users"), kind: reactionKind }).index("by_postId", ["postId"]).index("by_post_and_user", ["postId", "userId"]),

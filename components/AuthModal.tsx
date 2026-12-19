@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
 import {
   useSignInWithUsernamePassword,
@@ -57,6 +57,7 @@ function mapAuthError(err: { error: string; minimumLength?: number; maximumLengt
 export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const config = useQuery(api.forum.getAuthStatus, {});
+  const verifySignup = useAction(api.auth.verifySignupChallenge);
   const updateProfile = useMutation(api.forum.updateProfile);
   const { signIn: signInGoogle } = useSignInWithGoogle(api.auth);
   const { signIn: signInPassword, pending: signingIn } = useSignInWithUsernamePassword(api.auth);
@@ -67,10 +68,13 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
   const [googlePending, setGooglePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const busy = signingIn || signingUp || googlePending;
+  const busy = signingIn || signingUp || verifying || googlePending;
+  const needsChallenge = tab === "signup" && Boolean(config?.signupChallengeRequired);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -87,46 +91,56 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
       setError(check.error);
       return;
     }
-    if (TURNSTILE_SITE_KEY) {
-      if (!turnstileToken) {
-        setError("Vui lòng hoàn tất xác minh Cloudflare trước khi tiếp tục.");
-        return;
-      }
-      const verifyRes = await fetch("/api/turnstile/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: turnstileToken }),
-      });
-      if (!verifyRes.ok) {
-        const data = (await verifyRes.json().catch(() => ({}))) as { error?: string };
-        setError(data.error ?? "Xác minh Cloudflare thất bại. Hãy thử lại.");
-        return;
-      }
-    }
     const trimmedUser = check.username;
 
     if (tab === "signin") {
-      const result = await signInPassword({ username: trimmedUser, password });
-      if (result.status === "complete") {
-        onSuccess?.("Đăng nhập thành công.");
-        close();
-        return;
-      }
-      setError(mapAuthError(result.userError));
-    } else {
-      const result = await signUpPassword({ username: trimmedUser, password });
-      if (result.status === "complete") {
-        // Sync initial display name & check ADMIN_USERNAME immediately after sign-up
-        try {
-          await updateProfile({ name: displayName.trim() || trimmedUser });
-        } catch {
-          // Non-blocking: user is already signed in
+      try {
+        const result = await signInPassword({ username: trimmedUser, password });
+        if (result.status === "complete") {
+          onSuccess?.("Đăng nhập thành công.");
+          close();
+          return;
         }
-        onSuccess?.("Tạo tài khoản thành công! Bạn có thể gửi yêu cầu xác nhận thành viên lớp.");
-        close();
+        setError(mapAuthError(result.userError));
+      } catch {
+        setError("Chưa thể đăng nhập. Hãy thử lại sau.");
+      }
+    } else {
+      if (needsChallenge && !turnstileToken) {
+        setError(TURNSTILE_SITE_KEY
+          ? "Hãy hoàn tất xác minh trước khi tạo tài khoản."
+          : "Đăng ký bằng mật khẩu đang tạm ngưng. Hãy dùng Google nếu có.");
         return;
       }
-      setError(mapAuthError(result.userError));
+      setVerifying(true);
+      try {
+        const signupToken = needsChallenge && turnstileToken
+          ? await verifySignup({ username: trimmedUser, challenge: turnstileToken })
+          : undefined;
+        const credentials = { username: trimmedUser, password, signupToken };
+        const result = await signUpPassword(credentials);
+        if (result.status === "complete") {
+          try {
+            await updateProfile({ name: displayName.trim() || trimmedUser });
+          } catch {
+            // The account was created successfully. Its display name can be edited later.
+          }
+          onSuccess?.("Tạo tài khoản thành công! Bạn có thể gửi yêu cầu xác nhận thành viên lớp.");
+          close();
+          return;
+        }
+        setError(mapAuthError(result.userError));
+      } catch {
+        setError(needsChallenge
+          ? "Chưa thể hoàn tất đăng ký. Hãy xác minh lại rồi thử lại."
+          : "Chưa thể hoàn tất đăng ký. Hãy thử lại sau.");
+      } finally {
+        setVerifying(false);
+        if (needsChallenge) {
+          setTurnstileToken(null);
+          setChallengeAttempt(attempt => attempt + 1);
+        }
+      }
     }
   }
 
@@ -171,6 +185,7 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
             type="button"
             role="tab"
             aria-selected={tab === "signin"}
+            disabled={busy}
             className={tab === "signin" ? "is-active" : ""}
             onClick={() => {
               setTab("signin");
@@ -184,6 +199,7 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
             type="button"
             role="tab"
             aria-selected={tab === "signup"}
+            disabled={busy}
             className={tab === "signup" ? "is-active" : ""}
             onClick={() => {
               setTab("signup");
@@ -247,8 +263,8 @@ export function AuthModal({ initialTab = "signin", close, onSuccess }: AuthModal
             />
           </label>
 
-          {TURNSTILE_SITE_KEY && (
-            <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
+          {needsChallenge && TURNSTILE_SITE_KEY && (
+            <TurnstileWidget key={challengeAttempt} siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
           )}
 
           {error && (

@@ -1,5 +1,5 @@
-import { v, ConvexError } from "convex/values";
-import { internalMutation, mutation, env } from "./_generated/server";
+import { v } from "convex/values";
+import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { SEED_IMAGE_GROUP, SEED_IMAGE_FOOTBALL, SEED_IMAGE_CLASSROOM } from "./seedImages";
 
@@ -205,6 +205,7 @@ export const clearSampleData = internalMutation({
   handler: async ctx => {
     let deletedDocs = 0;
     const tables = [
+      "postModeration",
       "comments",
       "reactions",
       "eventRsvps",
@@ -234,49 +235,5 @@ export const clearSampleData = internalMutation({
       deletedFiles += 1;
     }
     return { deletedDocs, deletedFiles };
-  },
-});
-
-async function hasAnyData(ctx: MutationCtx): Promise<boolean> {
-  for (const table of ["users", "posts", "media", "comments", "reactions", "eventRsvps", "membershipRequests", "settings"] as const) {
-    const row = await ctx.db.query(table).first();
-    if (row !== null) return true;
-  }
-  const file = await ctx.db.system.query("_storage").first();
-  return file !== null;
-}
-
-function secretsMatch(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-/**
- * Public seed used by `npm run seed`.
- * An empty deployment can be seeded without a password.
- * A deployment that already has data needs SEED_SECRET (set in Convex
- * environment variables) and the same value passed as `secret`.
- * This keeps a public call from wiping real class data by accident.
- */
-export const sampleDataPublic = mutation({
-  args: { secret: v.optional(v.string()) },
-  returns: v.id("posts"),
-  handler: async (ctx, args) => {
-    if (await hasAnyData(ctx)) {
-      const configured = env.SEED_SECRET;
-      if (!configured) {
-        throw new ConvexError(
-          "Deployment đã có dữ liệu. Hãy đặt SEED_SECRET trong biến môi trường Convex rồi truyền đúng mật khẩu để seed lại.",
-        );
-      }
-      if (!args.secret || !secretsMatch(args.secret, configured)) {
-        throw new ConvexError("Mật khẩu seed không đúng.");
-      }
-    }
-    return await seedSampleData(ctx);
   },
 });

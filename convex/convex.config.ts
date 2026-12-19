@@ -10,8 +10,7 @@ const app = defineApp({ env: {
   AUTH_GOOGLE_CLIENT_SECRET: v.string(),
   SITE_URL: v.optional(v.string()),
   ADMIN_EMAIL: v.optional(v.string()),
-  ADMIN_USERNAME: v.optional(v.string()),
-  SEED_SECRET: v.optional(v.string()),
+  TURNSTILE_SECRET_KEY: v.optional(v.string()),
 } });
 app.use(auth);
 app.use(authGoogle, { httpPrefix: "/oauth/google", env: {

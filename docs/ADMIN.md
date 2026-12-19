@@ -8,7 +8,7 @@ Tài liệu ngắn cho người quản trị web. Các lệnh chạy trong thư 
 
 - `NEXT_PUBLIC_CONVEX_URL`: địa chỉ deployment Convex, ví dụ `https://canny-oyster-307.convex.cloud`.
 - `SITE_URL`: địa chỉ website, dùng để đăng nhập Google quay về đúng trang.
-- `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`: khoá Cloudflare Turnstile cho ô đăng nhập. Để trống nếu chưa dùng.
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: khóa công khai của Cloudflare Turnstile cho biểu mẫu tạo tài khoản.
 - `CONVEX_DEPLOY_KEY`: khoá deploy Convex. Chỉ đặt trong phần bí mật của nơi chạy lệnh, không ghi vào file trong repo.
 
 ### Convex (đặt trong Convex dashboard → deployment → Settings → Environment Variables)
@@ -16,8 +16,7 @@ Tài liệu ngắn cho người quản trị web. Các lệnh chạy trong thư 
 - `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`: để đăng nhập bằng Google.
 - `SITE_URL`: giống giá trị của Next.js.
 - `ADMIN_EMAIL` (không bắt buộc): email Google được làm quản trị viên khi đăng nhập lần đầu.
-- `ADMIN_USERNAME` (không bắt buộc): tên đăng nhập được làm quản trị viên.
-- `SEED_SECRET` (không bắt buộc): mật khẩu để tạo lại dữ liệu mẫu khi deployment đã có dữ liệu.
+- `TURNSTILE_SECRET_KEY` (không bắt buộc): khóa riêng của cùng widget. Đặt khóa ở Convex để bắt buộc xác minh khi đăng ký bằng mật khẩu.
 
 ## 2. Đưa code lên
 
@@ -31,14 +30,7 @@ Không chạy `npx convex login` hay `npx convex dev` trên máy chủ dùng chu
 
 ## 3. Tạo dữ liệu mẫu
 
-Lệnh: `npm run seed`. Lệnh này **xoá sạch** toàn bộ dữ liệu và ảnh trong kho, rồi tạo 6 thành viên, 6 bài viết và album 3 ảnh.
-
-- Deployment **trống**: chạy `NEXT_PUBLIC_CONVEX_URL=https://... npm run seed`. Không cần mật khẩu.
-- Deployment **đã có dữ liệu**: đặt `SEED_SECRET` trong Convex dashboard, rồi chạy `SEED_SECRET=... npm run seed`. Nếu thiếu hoặc sai mật khẩu, lệnh bị từ chối.
-
-Chỉ dùng lệnh này với deployment thử. Không chạy trên deployment có dữ liệu thật của lớp.
-
-Người có quyền chạy lệnh Convex cũng có thể chạy trực tiếp: `npx convex run seed:sampleData`.
+Chỉ chạy `npm run seed` trên deployment thử nghiệm. Lệnh yêu cầu phiên Convex CLI có quyền và sẽ thay thế dữ liệu diễn đàn cùng ảnh trên deployment đích. Kiểm tra deployment mà CLI đang trỏ tới trước khi chạy.
 
 ## 4. Xem log và tìm lỗi
 
@@ -56,6 +48,6 @@ Người có quyền chạy lệnh Convex cũng có thể chạy trực tiếp: 
 
 ## 6. Quyền quản trị viên
 
-- Đặt `ADMIN_EMAIL` hoặc `ADMIN_USERNAME` trong Convex dashboard.
-- Tài khoản khớp sẽ thành quản trị viên khi đăng nhập hoặc cập nhật hồ sơ.
+- Đặt `ADMIN_EMAIL` trong Convex dashboard. Quyền admin tự động chỉ cấp khi Google xác minh email đã cấu hình.
+- Bài mới và bản sửa được đưa vào hàng chờ. Trong Quản trị, bạn có thể lọc theo trạng thái, duyệt, trả bài kèm lý do, ẩn bài đã công khai và xem lịch sử quyết định.
 - Quản trị viên duyệt bài, xem yêu cầu vào lớp, ẩn bài, xoá bình luận, thu hồi quyền thành viên và sửa thông tin lớp.

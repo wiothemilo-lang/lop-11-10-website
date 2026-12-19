@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check-env": "node scripts/check-env.mjs",
-    "seed": "node scripts/seed.mjs",
+    "seed": "convex run seed:sampleData",
     "build": "npm run check-env && npm run typecheck && next build --webpack",
     "start": "next start",
     "lint": "eslint ."

@@ -295,10 +295,11 @@ export function withAuthSecurity(
         if (hasDangerousJsonKeys(parsed)) {
           return applyNoStoreHeaders(Response.json({ tokens: null }, { status: 400 }));
         }
-        const maybeArgs =
+        const rawArgs =
           parsed && typeof parsed === "object" && "args" in parsed
             ? (parsed as { args?: unknown }).args
             : null;
+        const maybeArgs = Array.isArray(rawArgs) && rawArgs.length === 1 ? rawArgs[0] : rawArgs;
         if (maybeArgs && typeof maybeArgs === "object" && "username" in maybeArgs) {
           const check = validateLoginUsername((maybeArgs as { username?: unknown }).username);
           if (!check.ok) {

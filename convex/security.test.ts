@@ -73,10 +73,41 @@ async function storeBlob(
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe("1. Auth, OAuth redirect origins, and admin bootstrap security", () => {
+  it("requires a server-verified, username-bound, one-use signup ticket when enabled", async () => {
+    vi.stubEnv("TURNSTILE_SECRET_KEY", "test-secret");
+    const siteverify = vi.fn()
+      .mockResolvedValueOnce(Response.json({ success: false }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+    vi.stubGlobal("fetch", siteverify);
+    const t = setup();
+    const username = "lop1110test";
+    const password = "short";
+
+    await expect(t.mutation(api.auth.signUpWithUsernamePassword, {
+      username, password,
+    })).rejects.toThrow("hoàn tất xác minh");
+    await expect(t.action(api.auth.verifySignupChallenge, {
+      username, challenge: "test-rejected-challenge",
+    })).rejects.toThrow("Không thể xác minh");
+    const signupToken = await t.action(api.auth.verifySignupChallenge, {
+      username, challenge: "test-accepted-challenge",
+    });
+    expect(siteverify).toHaveBeenCalledTimes(2);
+    await expect(t.mutation(api.auth.signUpWithUsernamePassword, {
+      username: "anotheraccount", password, signupToken,
+    })).rejects.toThrow("không hợp lệ");
+    expect(await t.mutation(api.auth.signUpWithUsernamePassword, { username, password, signupToken }))
+      .toMatchObject({ status: "error", userError: { error: "PASSWORD_TOO_SHORT" } });
+    await expect(t.mutation(api.auth.signUpWithUsernamePassword, {
+      username, password, signupToken,
+    })).rejects.toThrow("không hợp lệ");
+  });
+
   it("normalizes SITE_URL into bare origins and blocks open-redirect/malformed origins", () => {
     expect(normalizeAllowedOrigin("https://lop1110.vercel.app/callback?foo=1")).toBe(
       "https://lop1110.vercel.app"
@@ -261,7 +292,7 @@ describe("2. Injection resistance, control-char stripping, and input bounds", ()
       kind: "post",
     });
 
-    const posts = await t.query(api.forum.listPosts, {});
+    const posts = await member.query(api.forum.myPosts, {});
     expect(posts).toHaveLength(1);
     expect(posts[0].title).toBe(sqliTitle);
     expect(posts[0].body).toBe(nosqlAndProtoBody);
@@ -316,8 +347,8 @@ describe("2. Injection resistance, control-char stripping, and input bounds", ()
       eventLocation: "Sân\u0000 trường\u001b\tTHPT",
     });
 
-    await admin.mutation(api.forum.hidePost, {
-      postId,
+    await admin.mutation(api.forum.reviewPost, {
+      postId, approve: false, expectedRevision: 1,
       reason: "Cần\u0000 bổ sung\u202e giờ hẹn",
     });
     const rejectedMine = await member.query(api.forum.myPosts, {});
@@ -331,7 +362,7 @@ describe("2. Injection resistance, control-char stripping, and input bounds", ()
       title: "Họp lớp\u0000 11/10 mới",
       body: "Nội dung\u0008 mới",
     });
-    await admin.mutation(api.forum.reviewPost, { postId, approve: true });
+    await admin.mutation(api.forum.reviewPost, { postId, approve: true, expectedRevision: 2 });
 
     await visitor.mutation(api.forum.comment, {
       postId,
@@ -466,7 +497,7 @@ describe("3. XSS & YouTube URL spoofing defense", () => {
       member.mutation(api.forum.comment, { postId, body: "<iframe src=x>" }),
     ).rejects.toThrow();
 
-    const [post] = await t.query(api.forum.listPosts, {});
+    const [post] = await member.query(api.forum.myPosts, {});
     expect(post.youtubeUrl).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     expect(post.title).toBe("Video hợp lệ");
   });
@@ -489,7 +520,7 @@ describe("3. XSS & YouTube URL spoofing defense", () => {
       body: "Nội dung bình thường",
       kind: "post",
     });
-    const [post] = await t.query(api.forum.listPosts, {});
+    const [post] = await member.query(api.forum.myPosts, {});
     expect(post._id).toBe(postId);
     expect(post.title).toBe("Biết nói");
   });
@@ -562,11 +593,12 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
 
     // Anonymous: public reads succeed, all private queries & mutations denied.
     expect(await t.query(api.forum.me, {})).toBeNull();
-    expect(await t.query(api.forum.listPosts, {})).toHaveLength(1);
+    expect(await t.query(api.forum.listPosts, {})).toHaveLength(0);
     expect((await t.query(api.forum.getSettings, {})).className).toBe("11/10");
     expect(await t.query(api.forum.getAuthStatus, {})).toEqual({
       googleConfigured: false,
       passwordEnabled: true,
+      signupChallengeRequired: false,
     });
     await expect(t.query(api.forum.myPosts, {})).rejects.toThrow();
     await expect(t.query(api.forum.adminQueue, {})).rejects.toThrow();
@@ -587,7 +619,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
       t.mutation(api.forum.discardInvalidUpload, { storageId: blob })
     ).rejects.toThrow();
     await expect(
-      t.mutation(api.forum.reviewPost, { postId, approve: true })
+      t.mutation(api.forum.reviewPost, { postId, approve: true, expectedRevision: 2 })
     ).rejects.toThrow();
     await expect(
       t.mutation(api.forum.reviewMembership, { requestId: joinReq._id, approve: true })
@@ -614,7 +646,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     await expect(visitor.query(api.forum.adminQueue, {})).rejects.toThrow();
     await expect(visitor.query(api.forum.listJoinRequests, {})).rejects.toThrow();
     await expect(
-      visitor.mutation(api.forum.reviewPost, { postId, approve: true })
+      visitor.mutation(api.forum.reviewPost, { postId, approve: true, expectedRevision: 2 })
     ).rejects.toThrow();
     await expect(
       visitor.mutation(api.forum.reviewMembership, {
@@ -634,7 +666,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     await expect(memberB.query(api.forum.adminQueue, {})).rejects.toThrow();
     await expect(memberB.query(api.forum.listJoinRequests, {})).rejects.toThrow();
     await expect(
-      memberB.mutation(api.forum.reviewPost, { postId, approve: true })
+      memberB.mutation(api.forum.reviewPost, { postId, approve: true, expectedRevision: 2 })
     ).rejects.toThrow();
     await expect(
       memberB.mutation(api.forum.reviewMembership, {
@@ -707,6 +739,8 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
       memberB.mutation(api.forum.deletePost, { postId: post1 })
     ).rejects.toThrow();
 
+    await admin.mutation(api.forum.reviewPost, { postId: post1, approve: true, expectedRevision: 1 });
+
     // Admin hides post1 without reason -> rejected by validation.
     await expect(
       admin.mutation(api.forum.hidePost, { postId: post1, reason: "   " })
@@ -724,7 +758,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     ).rejects.toThrow();
     expect(await t.query(api.forum.listComments, { postId: post1 })).toEqual([]);
     await expect(
-      admin.mutation(api.forum.reviewPost, { postId: post1, approve: true })
+      admin.mutation(api.forum.reviewPost, { postId: post1, approve: true, expectedRevision: 2 })
     ).rejects.toThrow();
 
     // Member A editing a hidden post resets it to pending (cannot bypass admin hide).
@@ -736,7 +770,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     await expect(
       visitorA.mutation(api.forum.comment, { postId: post1, body: "Chưa duyệt lại" })
     ).rejects.toThrow();
-    await admin.mutation(api.forum.reviewPost, { postId: post1, approve: true });
+    await admin.mutation(api.forum.reviewPost, { postId: post1, approve: true, expectedRevision: 2 });
 
     const commentId = await visitorA.mutation(api.forum.comment, {
       postId: post1,
@@ -826,6 +860,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
       body: "Nội dung công khai",
       kind: "post",
     });
+    await t.withIdentity({ subject: ids.admin }).mutation(api.forum.reviewPost, { postId, approve: true, expectedRevision: 1 });
     await member.mutation(api.forum.comment, { postId, body: "Chào lớp!" });
 
     const [post] = await t.query(api.forum.listPosts, {});
@@ -843,7 +878,7 @@ describe("4. Broken access control, RBAC matrix, IDOR, and zero PII leaks", () =
     expect("key" in settings).toBe(false);
 
     const authStatus = await t.query(api.forum.getAuthStatus, {});
-    expect(Object.keys(authStatus).sort()).toEqual(["googleConfigured", "passwordEnabled"]);
+    expect(Object.keys(authStatus).sort()).toEqual(["googleConfigured", "passwordEnabled", "signupChallengeRequired"]);
   });
 });
 
@@ -1138,6 +1173,8 @@ describe("5. Upload validation, _storage cleanup, quotas, and rate limiting", ()
     await expect(
       memberA.mutation(api.forum.createPost, { title: "P4", body: "B4", kind: "post" })
     ).rejects.toThrow();
+
+    await admin.mutation(api.forum.reviewPost, { postId: post1, approve: true, expectedRevision: 1 });
 
     // comments: 5/min
     for (let i = 0; i < 5; i++) {

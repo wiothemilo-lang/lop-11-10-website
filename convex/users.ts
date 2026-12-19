@@ -16,7 +16,6 @@ const LINE_SEPARATOR_RE = /[\u2028\u2029]/g;
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
 const UNSAFE_URL_CHARS_RE = /[\u0000-\u001F\u007F\s\\]/;
 const STRICT_ASCII_EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
-const STRICT_ASCII_USERNAME_RE = /^[a-z0-9._-]{3,40}$/i;
 
 function hasUnsafeAuthority(rawUrl: string): boolean {
   const schemeSep = rawUrl.indexOf("://");
@@ -109,17 +108,6 @@ export function isVerifiedAdminEmail(
   return profile.email.toLowerCase() === adminEmail;
 }
 
-export function isConfiguredAdminUsername(
-  username?: string | null,
-  configuredAdminUsername?: string | null,
-): boolean {
-  if (typeof username !== "string" || typeof configuredAdminUsername !== "string") return false;
-  if (username !== username.trim() || !STRICT_ASCII_USERNAME_RE.test(username)) return false;
-  const admin = configuredAdminUsername.trim();
-  if (!admin || !STRICT_ASCII_USERNAME_RE.test(admin)) return false;
-  return username.toLowerCase() === admin.toLowerCase();
-}
-
 export const createUser = internalMutation({
   args: { method: v.object({ name: v.literal("google"), profile: vGoogleProfile }) },
   returns: v.id("users"),
@@ -188,23 +176,8 @@ export const onSignInPassword = internalMutation({
     });
     const existing = await ctx.db.get("users", args.userId);
     if (!existing || !username) return null;
-    const patch: {
-      name?: string;
-      role?: "admin";
-      membershipStatus?: "approved";
-    } = {};
     if (existing.name === DEFAULT_DISPLAY_NAME) {
-      patch.name = sanitizeDisplayName(username);
-    }
-    if (
-      isConfiguredAdminUsername(username, env.ADMIN_USERNAME) &&
-      (existing.role !== "admin" || existing.membershipStatus !== "approved")
-    ) {
-      patch.role = "admin";
-      patch.membershipStatus = "approved";
-    }
-    if (Object.keys(patch).length > 0) {
-      await ctx.db.patch("users", args.userId, patch);
+      await ctx.db.patch("users", args.userId, { name: sanitizeDisplayName(username) });
     }
     return null;
   },
